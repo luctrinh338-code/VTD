@@ -1,0 +1,5117 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+<Meta name="ExplicitAutoJoints">true</Meta>
+<Item class="ReplicatedStorage" referent="RBX7">
+<Properties>
+<string name="Name">ReplicatedStorage</string>
+</Properties>
+<Item class="Folder" referent="RBX6">
+<Properties>
+<string name="Name">VTD</string>
+</Properties>
+<Item class="ModuleScript" referent="RBX1">
+<Properties>
+<string name="Name">Config</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | Config (chỉnh số liệu game ở đây)
+local Config = {}
+
+Config.GameName = "Vietnam Tower Defense"
+Config.StartingGems = 1000 -- gems tặng người chơi mới (đủ mở 2 crate để thử)
+Config.StartingCash = 450 -- tiền trong ván
+Config.BaseHealth = 25 -- máu Cổng Làng
+Config.TotalWaves = 15
+Config.IntermissionTime = 20
+Config.MaxUnitsPerPlayer = 14
+Config.MaxLevel = 5
+Config.MaxStars = 5 -- unit trùng từ crate -> +1 sao (+10% sát thương/sao)
+Config.DuplicateRefund = 250 -- hoàn gems khi đã đủ 5 sao
+Config.CloudTime = 3.2 -- thời gian đám khói thuốc lào tồn tại
+Config.SmokeInhale = 0.6 -- thời gian "rít" thuốc lào
+Config.SmokeFlight = 0.45 -- thời gian làn khói bay tới mục tiêu
+Config.SellRefund = 0.7
+Config.GemsPerWave = 20
+Config.GemsVictory = 250
+Config.WaveBonusBase = 60
+Config.WaveBonusPerWave = 15
+Config.HatSpeed = 62
+Config.HatRadius = 4.5
+
+Config.Colors = {
+	Red = Color3.fromRGB(218, 37, 29),
+	Gold = Color3.fromRGB(255, 205, 0),
+	Jade = Color3.fromRGB(46, 160, 110),
+}
+
+Config.Rarity = {
+	["Thường"] = Color3.fromRGB(190, 200, 190),
+	["Hiếm"] = Color3.fromRGB(70, 170, 255),
+}
+
+-- KẺ THÙ -------------------------------------------------------------
+Config.Enemies = {
+	Soldier = { Name = "Lính Thường", HP = 100, Speed = 10, Reward = 8, BaseDamage = 1 },
+	-- Giang hồ: cầm phóng lợn, xăm hổ, máu cao + nhanh hơn lính, chém gây choáng unit
+	Gangster = {
+		Name = "Giang Hồ", HP = 240, Speed = 14, Reward = 20, BaseDamage = 2,
+		StunRange = 15, StunTime = 3, StunCooldown = 3.5,
+	},
+	-- Dân tổ: 2 giang hồ cưỡi xe, máu rất nhiều, rất nhanh, choáng GẤP ĐÔI
+	DanTo = {
+		Name = "Dân Tổ", HP = 1000, Speed = 22, Reward = 75, BaseDamage = 6,
+		StunRange = 18, StunTime = 6, StunCooldown = 4.5,
+	},
+}
+
+-- UNIT ---------------------------------------------------------------
+Config.UnitOrder = { "DanViet", "Farmer", "ThuocLao" }
+Config.Units = {
+	DanViet = {
+		Name = "Dân Việt", Rarity = "Thường", Cost = 100, Icon = "⭐",
+		Damage = 16, Range = 22, Cooldown = 0.7,
+		Desc = "Dân thường nhà ta, áo cờ đỏ sao vàng. Ném dép chuẩn không cần chỉnh!",
+	},
+	Farmer = {
+		Name = "Farmer", Rarity = "Hiếm", Cost = 250, Icon = "🌾",
+		Damage = 36, Range = 27, Cooldown = 1.6,
+		Desc = "Bác nông dân nón lá, áo ba lỗ, quần đùi. Ném nón lá xuyên mọi kẻ thù, bay đi rồi bay về.",
+	},
+	ThuocLao = {
+		Name = "Thuốc Lào", Rarity = "Hiếm", Cost = 350, Icon = "💨",
+		Damage = 0, Range = 24, Cooldown = 5, Radius = 12,
+		SlowMul = 0.55, SlowTime = 4, PoisonDps = 10, PoisonTime = 6,
+		Desc = "Rít một hơi thuốc lào rồi nhả khói: kẻ địch phê thuốc, đi chậm lại và mất máu từ từ.",
+	},
+}
+
+Config.Crates = {
+	VietnamCrate = {
+		Name = "Vietnam Crate", Price = 500,
+		Pool = { { Id = "Farmer", Weight = 60 }, { Id = "ThuocLao", Weight = 40 } },
+	},
+}
+
+function Config.GetStats(id, level, stars)
+	local d = Config.Units[id]
+	local l = (level or 1) - 1
+	local starMul = 1 + 0.1 * (stars or 0)
+	return {
+		Damage = d.Damage * (1 + 0.5 * l) * starMul,
+		Range = d.Range * (1 + 0.04 * l),
+		Cooldown = d.Cooldown * (1 - 0.05 * l),
+		Radius = (d.Radius or 0) * (1 + 0.06 * l),
+		PoisonDps = (d.PoisonDps or 0) * (1 + 0.5 * l) * starMul,
+		SlowTime = (d.SlowTime or 0) + 0.3 * l,
+	}
+end
+
+function Config.UpgradeCost(id, level)
+	return math.floor(Config.Units[id].Cost * (0.6 + 0.4 * level))
+end
+
+-- WAVE: { loại, số lượng, giây giữa mỗi con }
+Config.Waves = {
+	{ { "Soldier", 6, 1.6 } },
+	{ { "Soldier", 10, 1.3 } },
+	{ { "Soldier", 8, 1.2 }, { "Gangster", 2, 2.5 } },
+	{ { "Soldier", 10, 1.0 }, { "Gangster", 4, 2.0 } },
+	{ { "Gangster", 8, 1.6 } },
+	{ { "Soldier", 14, 0.8 }, { "Gangster", 6, 1.5 } },
+	{ { "Gangster", 10, 1.2 }, { "Soldier", 10, 0.8 } },
+	{ { "Soldier", 10, 0.8 }, { "Gangster", 8, 1.2 }, { "DanTo", 1, 3 } },
+	{ { "Gangster", 12, 1.0 }, { "DanTo", 2, 3 } },
+	{ { "Soldier", 20, 0.6 }, { "Gangster", 10, 1.0 }, { "DanTo", 3, 2.5 } },
+	{ { "Gangster", 14, 0.9 }, { "DanTo", 3, 2.5 }, { "Soldier", 16, 0.5 } },
+	{ { "DanTo", 4, 2.2 }, { "Gangster", 14, 0.8 } },
+	{ { "Soldier", 24, 0.5 }, { "Gangster", 14, 0.8 }, { "DanTo", 4, 2.0 } },
+	{ { "Gangster", 20, 0.7 }, { "DanTo", 5, 2.0 } },
+	{ { "Soldier", 20, 0.5 }, { "Gangster", 14, 0.7 }, { "DanTo", 6, 1.8 } },
+}
+
+function Config.HpMul(wave)
+	return 1 + 0.07 * (wave - 1)
+end
+
+-- Vị trí nón lá bay (server tính va chạm, client vẽ - dùng chung công thức)
+function Config.HatPosition(origin, dir, dist, speed, t)
+	local T = dist / speed
+	if t <= T then
+		return origin + dir * (speed * t), 1
+	elseif t <= 2 * T then
+		return origin + dir * (dist - speed * (t - T)), 2
+	end
+	return origin, 3
+end
+
+return Config
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX2">
+<Properties>
+<string name="Name">MapData</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | MapData: đường đi, sông, vùng cấm đặt unit
+local MapData = {}
+
+MapData.ArenaHalf = 130
+MapData.PathWidth = 10
+MapData.PathClearance = 8.5
+MapData.RiverHalfWidth = 12
+MapData.BridgeZ = 22
+MapData.SpawnPoint = Vector3.new(-80, 3, 98)
+MapData.GroundY = 0.2 -- độ cao chân kẻ thù trên đường
+MapData.BridgeX0 = -16
+MapData.BridgeX1 = 24
+MapData.StandPos = Vector3.new(-60, 0, 104) -- bục Vietnam Crate
+MapData.HousePos = Vector3.new(-100, 0, 82) -- nhà sàn
+MapData.CavePos = Vector3.new(-132, 0, -100) -- hang kẻ thù
+MapData.GatePos = Vector3.new(120, 0, 10) -- cổng làng
+
+-- Đường đi của kẻ thù: hang -> ... -> cầu qua sông -> ... -> cổng làng
+MapData.Waypoints = {
+	Vector3.new(-124, 0, -100), -- hang
+	Vector3.new(-80, 0, -100),
+	Vector3.new(-80, 0, -48),
+	Vector3.new(-38, 0, -48),
+	Vector3.new(-38, 0, 22),
+	Vector3.new(42, 0, 22), -- băng qua cầu
+	Vector3.new(42, 0, 78),
+	Vector3.new(92, 0, 78),
+	Vector3.new(92, 0, 10),
+	Vector3.new(116, 0, 10), -- cổng làng
+}
+
+MapData.Zones = {
+	{ X = -128, Z = -100, R = 24 }, -- hang
+	{ X = 124, Z = 10, R = 24 }, -- cổng
+	{ X = -100, Z = 82, R = 24 }, -- nhà sàn
+	{ X = -60, Z = 104, R = 20 }, -- bục Vietnam Crate
+}
+
+-- các khóm rừng (không đặt được unit)
+MapData.Groves = {
+	{ X = -110, Z = -20, R = 14 }, { X = -60, Z = 40, R = 12 }, { X = 65, Z = -60, R = 15 },
+	{ X = 110, Z = -95, R = 14 }, { X = 20, Z = -105, R = 12 }, { X = 70, Z = 40, R = 12 },
+	{ X = 115, Z = 55, R = 12 }, { X = 40, Z = 108, R = 12 },
+}
+
+function MapData.RiverX(z)
+	return 8 * math.sin(z / 45)
+end
+
+local W = MapData.Waypoints
+local cum = { 0 }
+for i = 2, #W do
+	cum[i] = cum[i - 1] + (W[i] - W[i - 1]).Magnitude
+end
+MapData.PathLength = cum[#W]
+
+-- vị trí + hướng đi tại quãng đường s (studs)
+function MapData.PathAt(s)
+	if s <= 0 then
+		return W[1], (W[2] - W[1]).Unit
+	end
+	if s >= MapData.PathLength then
+		return W[#W], (W[#W] - W[#W - 1]).Unit
+	end
+	for i = 2, #W do
+		if s <= cum[i] then
+			local d = (W[i] - W[i - 1]).Unit
+			return W[i - 1] + d * (s - cum[i - 1]), d
+		end
+	end
+	return W[#W], (W[#W] - W[#W - 1]).Unit
+end
+
+-- khoảng cách (mặt phẳng XZ) từ điểm tới đường đi, và điểm gần nhất
+function MapData.DistToPath(x, z)
+	local best, bx, bz = math.huge, 0, 0
+	for i = 2, #W do
+		local ax, az, cx, cz = W[i - 1].X, W[i - 1].Z, W[i].X, W[i].Z
+		local dx, dz = cx - ax, cz - az
+		local t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)
+		t = math.clamp(t, 0, 1)
+		local px, pz = ax + t * dx, az + t * dz
+		local d = math.sqrt((x - px) * (x - px) + (z - pz) * (z - pz))
+		if d < best then
+			best, bx, bz = d, px, pz
+		end
+	end
+	return best, Vector3.new(bx, 0, bz)
+end
+
+-- kiểm tra có đặt unit tại pos được không (client & server dùng chung)
+function MapData.CanPlace(pos, others)
+	local h = MapData.ArenaHalf - 6
+	if math.abs(pos.X) > h or math.abs(pos.Z) > h then
+		return false, "Ngoài khu vực chơi"
+	end
+	if MapData.DistToPath(pos.X, pos.Z) < MapData.PathClearance then
+		return false, "Không đặt lên đường đi"
+	end
+	if math.abs(pos.X - MapData.RiverX(pos.Z)) < MapData.RiverHalfWidth + 5 then
+		return false, "Gần sông quá"
+	end
+	for _, z in ipairs(MapData.Zones) do
+		local dx, dz = pos.X - z.X, pos.Z - z.Z
+		if dx * dx + dz * dz < z.R * z.R then
+			return false, "Khu vực này không đặt được"
+		end
+	end
+	for _, z in ipairs(MapData.Groves) do
+		local dx, dz = pos.X - z.X, pos.Z - z.Z
+		if dx * dx + dz * dz < (z.R + 2) * (z.R + 2) then
+			return false, "Có cây rừng ở đây"
+		end
+	end
+	if others then
+		for _, p in ipairs(others) do
+			local dx, dz = pos.X - p.X, pos.Z - p.Z
+			if dx * dx + dz * dz < 25 then
+				return false, "Quá gần unit khác"
+			end
+		end
+	end
+	return true, ""
+end
+
+return MapData
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX3">
+<Properties>
+<string name="Name">Rigs</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | Rigs: dựng toàn bộ model nhân vật bằng code (không cần asset)
+-- Quy ước: mặt trước nhân vật = -Z. Root (neo, vô hình) đặt ở chân.
+local Config = require(script.Parent:WaitForChild("Config"))
+
+local Rigs = {}
+
+local MAT = Enum.Material
+local BALL = Enum.PartType.Ball
+local CYL = Enum.PartType.Cylinder
+local C = Color3.fromRGB
+local V3 = Vector3.new
+local CF = CFrame.new
+local ANG = CFrame.Angles
+local rad = math.rad
+
+local SKIN = C(236, 190, 138)
+local BLACK = C(20, 20, 24)
+local WHITE = C(245, 245, 240)
+local GOLD = C(255, 205, 0)
+local RED = Config.Colors.Red
+local STEEL = C(215, 220, 230)
+local INK = C(38, 70, 120)
+local VERT = ANG(0, 0, rad(90)) -- xoay cylinder đứng (trục X -> trục Y)
+
+-- ===== Lõi rig =====================================================
+local function newRig(name, kind)
+	local model = Instance.new("Model")
+	model.Name = name
+	model:SetAttribute("Kind", kind)
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = V3(1, 1, 1)
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide = false
+	root.CanTouch = false
+	root.CanQuery = false
+	root.CFrame = CFrame.new()
+	root.Parent = model
+	model.PrimaryPart = root
+
+	local rig = { Model = model, Root = root }
+	-- Add(parent, tên, size, màu, offset so với parent, {Motor, Pivot, Material, Shape, Mesh, Wedge, Transparency})
+	function rig.Add(parent, pname, size, color, offset, o)
+		o = o or {}
+		local p
+		if o.Wedge then
+			p = Instance.new("WedgePart")
+		else
+			p = Instance.new("Part")
+			if o.Shape then
+				p.Shape = o.Shape
+			end
+		end
+		p.Name = pname
+		p.Size = size
+		p.Color = color
+		p.Material = o.Material or MAT.SmoothPlastic
+		if o.Transparency then
+			p.Transparency = o.Transparency
+		end
+		p.Anchored = false
+		p.CanCollide = false
+		p.CanTouch = false
+		p.Massless = true
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		local pivot = o.Pivot or CFrame.new()
+		p.CFrame = parent.CFrame * offset * pivot:Inverse()
+		local j = Instance.new(o.Motor and "Motor6D" or "Weld")
+		j.Name = o.Motor and "Joint" or "Weld"
+		j.Part0 = parent
+		j.Part1 = p
+		j.C0 = offset
+		j.C1 = pivot
+		j.Parent = p
+		if o.Mesh then
+			local m = Instance.new("SpecialMesh")
+			m.MeshType = o.Mesh
+			m.Parent = p
+		end
+		p.Parent = model
+		return p
+	end
+	return rig
+end
+
+-- model đứng yên gồm part neo (dùng cho đạn, đạo cụ, crate)
+local function standalone(name)
+	local model = Instance.new("Model")
+	model.Name = name
+	local first
+	local function add(pname, size, color, cf, o)
+		o = o or {}
+		local p = Instance.new("Part")
+		if o.Shape then
+			p.Shape = o.Shape
+		end
+		p.Name = pname
+		p.Size = size
+		p.Color = color
+		p.Material = o.Material or MAT.SmoothPlastic
+		if o.Transparency then
+			p.Transparency = o.Transparency
+		end
+		p.Anchored = true
+		p.CanCollide = o.Collide or false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.CastShadow = o.CastShadow ~= false
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.CFrame = cf
+		if o.Mesh then
+			local m = Instance.new("SpecialMesh")
+			m.MeshType = o.Mesh
+			m.Parent = p
+		end
+		p.Parent = model
+		if not first then
+			first = p
+			model.PrimaryPart = p
+		end
+		return p
+	end
+	return model, add
+end
+Rigs.Standalone = standalone
+
+-- Nón lá: chồng đĩa tạo hình chóp. add(tên,size,màu,cf,opts)
+function Rigs.NonLaShape(add, radius, height, baseCF)
+	local steps = math.clamp(math.floor(height * 7) + 6, 8, 18)
+	local th = math.max(0.12, height / (steps - 1) * 1.3)
+	local straw = C(236, 212, 150)
+	for i = 0, steps - 1 do
+		local t = i / (steps - 1)
+		local r = radius * (1 - t) + 0.06
+		local col = (i % 3 == 0) and C(222, 192, 128) or straw
+		add("Hat" .. i, V3(th, r * 2, r * 2), col, baseCF * CF(0, height * t, 0) * VERT,
+			{ Shape = CYL, Material = MAT.Fabric })
+	end
+	add("HatRim", V3(0.1, radius * 2 + 0.12, radius * 2 + 0.12), C(160, 120, 65), baseCF * CF(0, -0.02, 0) * VERT,
+		{ Shape = CYL, Material = MAT.Fabric })
+	add("HatKnob", V3(radius * 0.18, radius * 0.18, radius * 0.18), C(190, 150, 80), baseCF * CF(0, height + 0.05, 0),
+		{ Shape = BALL })
+end
+
+local function starGui(part, face, color, size)
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = face
+	sg.LightInfluence = 0
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	sg.CanvasSize = Vector2.new(200, 200)
+	sg.Parent = part
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.fromScale(1, 1)
+	t.Text = "★"
+	t.TextScaled = true
+	t.TextColor3 = color
+	t.Font = Enum.Font.SourceSansBold
+	t.Parent = sg
+	return sg
+end
+Rigs.StarGui = starGui
+
+-- ===== Người =======================================================
+-- o: Skin, Shirt, ShirtMat, Sleeve, Leg, Shoe, Hair, Prefix, RArm, LArm, LegPitch
+local function human(rig, parent, torsoOffset, o)
+	local add = rig.Add
+	local pre = o.Prefix or ""
+	local skin = o.Skin or SKIN
+	local P = {}
+	P.Torso = add(parent, pre .. "Torso", V3(2, 2, 1), o.Shirt or skin, torsoOffset, { Motor = true, Material = o.ShirtMat })
+	P.Head = add(P.Torso, pre .. "Head", V3(1.3, 1.3, 1.3), skin, CF(0, 1.7, 0), { Motor = true, Shape = BALL })
+	local sleeve = o.Sleeve or skin
+	local piv = CF(0, 0.95, 0)
+	P.LeftArm = add(P.Torso, pre .. "LeftArm", V3(0.9, 2, 0.9), sleeve, CF(-1.45, 0.95, 0) * ANG(o.LArm or 0, 0, 0),
+		{ Motor = true, Pivot = piv })
+	P.RightArm = add(P.Torso, pre .. "RightArm", V3(0.9, 2, 0.9), sleeve, CF(1.45, 0.95, 0) * ANG(o.RArm or 0, 0, 0),
+		{ Motor = true, Pivot = piv })
+	local hp = CF(0, 1, 0)
+	local lp = o.LegPitch or 0
+	P.LeftLeg = add(P.Torso, pre .. "LeftLeg", V3(0.95, 2, 0.95), o.Leg or skin, CF(-0.5, -1, 0) * ANG(lp, 0, 0),
+		{ Motor = true, Pivot = hp })
+	P.RightLeg = add(P.Torso, pre .. "RightLeg", V3(0.95, 2, 0.95), o.Leg or skin, CF(0.5, -1, 0) * ANG(lp, 0, 0),
+		{ Motor = true, Pivot = hp })
+	if o.Shoe then
+		add(P.LeftLeg, "ShoeL", V3(1.02, 0.4, 1.2), o.Shoe, CF(0, -0.8, -0.1))
+		add(P.RightLeg, "ShoeR", V3(1.02, 0.4, 1.2), o.Shoe, CF(0, -0.8, -0.1))
+	end
+	-- mặt
+	add(P.Head, "EyeL", V3(0.17, 0.17, 0.17), BLACK, CF(-0.25, 0.08, -0.57), { Shape = BALL })
+	add(P.Head, "EyeR", V3(0.17, 0.17, 0.17), BLACK, CF(0.25, 0.08, -0.57), { Shape = BALL })
+	if o.Hair then
+		add(P.Head, "Hair", V3(1.45, 1.45, 1.45), o.Hair, CF(0, 0.18, 0.12), { Shape = BALL })
+	end
+	return P
+end
+
+-- phóng lợn: lưỡi dài, cầm ở tay phải, lưỡi chĩa theo -Z của tay
+local function phongLon(rig, arm)
+	local add = rig.Add
+	add(arm, "PL_Handle", V3(0.2, 0.2, 1.3), C(170, 30, 30), CF(0, -0.9, -0.15))
+	add(arm, "PL_Guard", V3(0.8, 0.12, 0.22), C(40, 40, 46), CF(0, -0.9, -0.85), { Material = MAT.Metal })
+	add(arm, "PL_Blade", V3(0.12, 0.55, 3.4), STEEL, CF(0, -0.9, -2.6), { Material = MAT.Metal })
+	add(arm, "PL_Edge", V3(0.14, 0.08, 3.3), C(250, 80, 70), CF(0, -0.9, -2.6), { Material = MAT.Neon, Transparency = 0.5 })
+end
+
+-- hình xăm hổ trên ngực + vằn hổ trên tay
+local function tigerTattoo(rig, P, pre)
+	local add = rig.Add
+	local t = P.Torso
+	local z = -0.51
+	local face = ANG(0, rad(90), 0)
+	add(t, pre .. "TgBase", V3(0.05, 1.3, 1.3), INK, CF(0, -0.15, z) * face, { Shape = CYL, Transparency = 0.12 })
+	add(t, pre .. "TgEarL", V3(0.05, 0.4, 0.4), INK, CF(-0.55, 0.5, z) * face, { Shape = CYL, Transparency = 0.12 })
+	add(t, pre .. "TgEarR", V3(0.05, 0.4, 0.4), INK, CF(0.55, 0.5, z) * face, { Shape = CYL, Transparency = 0.12 })
+	for i = -1, 1 do
+		add(t, pre .. "TgStr" .. i, V3(0.1, 0.4, 0.05), BLACK, CF(i * 0.2, 0.33, z - 0.03))
+	end
+	add(t, pre .. "TgEyeL", V3(0.34, 0.12, 0.05), C(255, 225, 120), CF(-0.28, -0.05, z - 0.03) * ANG(0, 0, rad(-18)))
+	add(t, pre .. "TgEyeR", V3(0.34, 0.12, 0.05), C(255, 225, 120), CF(0.28, -0.05, z - 0.03) * ANG(0, 0, rad(18)))
+	add(t, pre .. "TgNose", V3(0.2, 0.16, 0.05), BLACK, CF(0, -0.3, z - 0.03))
+	add(t, pre .. "TgFangL", V3(0.1, 0.22, 0.05), WHITE, CF(-0.16, -0.55, z - 0.03))
+	add(t, pre .. "TgFangR", V3(0.1, 0.22, 0.05), WHITE, CF(0.16, -0.55, z - 0.03))
+	for _, arm in ipairs({ P.LeftArm, P.RightArm }) do
+		for k = 0, 2 do
+			add(arm, pre .. "Stripe" .. k, V3(0.96, 0.1, 0.96), INK, CF(0, 0.5 - k * 0.4, 0), { Transparency = 0.2 })
+		end
+	end
+end
+
+local function goldChain(rig, P)
+	for i = -3, 3 do
+		local x = i * 0.17
+		local y = 0.72 - 0.3 * (1 - (x / 0.55) ^ 2)
+		rig.Add(P.Torso, "Chain" .. i, V3(0.17, 0.17, 0.17), GOLD, CF(x, y, -0.5), { Shape = BALL, Material = MAT.Metal })
+	end
+end
+
+-- ===== Kẻ thù ======================================================
+function Rigs.Soldier()
+	local rig = newRig("Soldier", "Human")
+	local P = human(rig, rig.Root, CF(0, 3, 0), {
+		Skin = C(232, 186, 135), Shirt = C(60, 66, 82), Leg = C(48, 52, 64), Sleeve = C(60, 66, 82),
+		Shoe = BLACK, Hair = BLACK, RArm = 1.25, LArm = 0.5,
+	})
+	rig.Add(P.Head, "Helmet", V3(1.5, 1.5, 1.5), C(88, 94, 104), CF(0, 0.55, 0), { Shape = BALL, Material = MAT.Metal })
+	rig.Add(P.Head, "HelmetBrim", V3(0.12, 1.95, 1.95), C(88, 94, 104), CF(0, 0.28, 0) * VERT, { Shape = CYL, Material = MAT.Metal })
+	rig.Add(P.LeftArm, "Armband", V3(1.0, 0.35, 1.0), RED, CF(0, 0.2, 0))
+	rig.Add(P.RightArm, "Rifle", V3(0.3, 3.4, 0.32), C(45, 45, 50), CF(0, -1.5, -0.1), { Material = MAT.Metal })
+	rig.Add(P.RightArm, "RifleStock", V3(0.3, 1.0, 0.45), C(110, 70, 40), CF(0, -0.2, -0.05), { Material = MAT.Wood })
+	rig.Model:SetAttribute("RArm0", 1.25)
+	rig.Model:SetAttribute("LArm0", 0.5)
+	return rig.Model
+end
+
+function Rigs.Gangster()
+	local rig = newRig("Gangster", "Human")
+	local skin = C(222, 172, 122)
+	local P = human(rig, rig.Root, CF(0, 3, 0), {
+		Skin = skin, Shirt = skin, Leg = C(40, 55, 95), Shoe = WHITE, Hair = BLACK, RArm = 1.35, LArm = 0.2,
+	})
+	tigerTattoo(rig, P, "")
+	goldChain(rig, P)
+	rig.Add(P.Head, "Shades", V3(1.05, 0.2, 0.1), BLACK, CF(0, 0.1, -0.6))
+	phongLon(rig, P.RightArm)
+	rig.Model:SetAttribute("RArm0", 1.35)
+	rig.Model:SetAttribute("LArm0", 0.2)
+	return rig.Model
+end
+
+-- Dân tổ: 2 giang hồ cưỡi xe máy
+function Rigs.DanTo()
+	local rig = newRig("DanTo", "Bike")
+	local add = rig.Add
+	local body = add(rig.Root, "Body", V3(1.0, 1.0, 4.4), C(205, 40, 40), CF(0, 1.9, 0), { Motor = true })
+	local fw = add(body, "FrontWheel", V3(0.7, 2.4, 2.4), C(25, 25, 28), CF(0, -0.7, -2.4), { Motor = true, Shape = CYL })
+	local rw = add(body, "RearWheel", V3(0.7, 2.4, 2.4), C(25, 25, 28), CF(0, -0.7, 2.2), { Motor = true, Shape = CYL })
+	add(fw, "RimF", V3(0.8, 1.2, 1.2), C(190, 190, 195), CF(0, 0, 0), { Shape = CYL, Material = MAT.Metal })
+	add(rw, "RimR", V3(0.8, 1.2, 1.2), C(190, 190, 195), CF(0, 0, 0), { Shape = CYL, Material = MAT.Metal })
+	add(body, "Seat", V3(1.2, 0.5, 3.0), BLACK, CF(0, 0.75, 0.9))
+	add(body, "Fork", V3(0.25, 2.3, 0.3), C(170, 170, 175), CF(0, 0.2, -2.35), { Material = MAT.Metal })
+	add(body, "Handle", V3(2.6, 0.22, 0.25), C(60, 60, 65), CF(0, 1.4, -2.05), { Material = MAT.Metal })
+	add(body, "Light", V3(0.6, 0.6, 0.6), C(255, 240, 150), CF(0, 0.9, -2.65), { Shape = BALL, Material = MAT.Neon })
+	add(body, "TailLight", V3(0.5, 0.3, 0.2), C(255, 40, 40), CF(0, 0.9, 2.5), { Material = MAT.Neon })
+	add(body, "Fender", V3(1.0, 0.15, 1.8), C(205, 40, 40), CF(0, -0.2, -2.45))
+	add(body, "Exhaust", V3(1.8, 0.3, 0.3), C(170, 170, 175), CF(0.75, -0.25, 1.6) * ANG(0, rad(90), 0),
+		{ Shape = CYL, Material = MAT.Metal })
+	local puff = add(body, "ExhaustPuff", V3(0.2, 0.2, 0.2), WHITE, CF(0.75, -0.2, 2.6), { Transparency = 1 })
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	pe.Rate = 14
+	pe.Lifetime = NumberRange.new(0.6, 1.1)
+	pe.Speed = NumberRange.new(2, 4)
+	pe.SpreadAngle = Vector2.new(20, 20)
+	pe.Color = ColorSequence.new(C(150, 150, 150))
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1.8) })
+	pe.Parent = puff
+
+	local skin = C(222, 172, 122)
+	local function rider(pre, z, o)
+		o.Prefix = pre
+		o.Skin = skin
+		o.Shirt = o.Shirt or skin
+		o.Leg = C(40, 55, 95)
+		o.Shoe = WHITE
+		o.Hair = BLACK
+		o.LegPitch = 1.3
+		local P = human(rig, body, CF(0, 2.3, z), o)
+		tigerTattoo(rig, P, pre)
+		goldChain(rig, P)
+		add(P.Head, pre .. "Shades", V3(1.05, 0.2, 0.1), BLACK, CF(0, 0.1, -0.6))
+		return P
+	end
+	local P1 = rider("D_", -0.25, { RArm = 1.2, LArm = 1.2 })
+	local P2 = rider("P_", 1.45, { RArm = 1.35, LArm = 0.9 })
+	phongLon(rig, P1.RightArm) -- cả 2 giang hồ đều cầm phóng lợn
+	phongLon(rig, P2.RightArm)
+	rig.Model:SetAttribute("WheelSpin", 1)
+	return rig.Model
+end
+
+-- ===== Unit ========================================================
+function Rigs.DanViet()
+	local rig = newRig("DanViet", "Human")
+	local red = Config.Colors.Red
+	local P = human(rig, rig.Root, CF(0, 3, 0), {
+		Skin = SKIN, Shirt = red, Leg = C(38, 38, 48), Sleeve = SKIN, Shoe = C(60, 170, 90),
+		Hair = BLACK, RArm = 0.9, LArm = 0.1,
+	})
+	starGui(P.Torso, Enum.NormalId.Front, Config.Colors.Gold)
+	rig.Add(P.LeftArm, "SleeveL", V3(1.0, 0.7, 1.0), red, CF(0, 0.65, 0))
+	rig.Add(P.RightArm, "SleeveR", V3(1.0, 0.7, 1.0), red, CF(0, 0.65, 0))
+	rig.Add(P.Head, "Band", V3(0.3, 1.42, 1.42), red, CF(0, 0.38, 0) * VERT, { Shape = CYL })
+	-- dép cầm trên tay
+	rig.Add(P.RightArm, "Dep", V3(0.8, 0.15, 2.0), C(60, 170, 90), CF(0, -0.95, -0.9))
+	rig.Add(P.RightArm, "DepStrap", V3(0.7, 0.2, 0.25), WHITE, CF(0, -0.85, -0.6))
+	rig.Model:SetAttribute("RArm0", 0.9)
+	rig.Model:SetAttribute("LArm0", 0.1)
+	return rig.Model
+end
+
+function Rigs.Farmer()
+	local rig = newRig("Farmer", "Human")
+	local skin = C(205, 150, 100)
+	local P = human(rig, rig.Root, CF(0, 3, 0), {
+		Skin = skin, Shirt = C(238, 236, 226), Hair = BLACK, RArm = 0.9, LArm = 0.15,
+	})
+	-- quần đùi
+	rig.Add(P.LeftLeg, "ShortsL", V3(1.08, 1.0, 1.08), C(45, 70, 120), CF(0, 0.5, 0))
+	rig.Add(P.RightLeg, "ShortsR", V3(1.08, 1.0, 1.08), C(45, 70, 120), CF(0, 0.5, 0))
+	rig.Add(P.Torso, "Towel", V3(1.3, 0.25, 1.15), WHITE, CF(0, 1.0, 0))
+	-- nón lá đội đầu
+	local function hatAdd(n, s, c, cf, o)
+		return rig.Add(P.Head, n, s, c, cf, o)
+	end
+	Rigs.NonLaShape(hatAdd, 1.95, 1.0, CF(0, 0.42, 0))
+	-- nón lá cầm tay (để ném)
+	local function handAdd(n, s, c, cf, o)
+		return rig.Add(P.RightArm, "H_" .. n, s, c, cf, o)
+	end
+	Rigs.NonLaShape(handAdd, 0.9, 0.45, CF(0, -0.9, -0.7) * ANG(rad(90), 0, 0))
+	rig.Model:SetAttribute("RArm0", 0.9)
+	rig.Model:SetAttribute("LArm0", 0.15)
+	return rig.Model
+end
+
+function Rigs.ThuocLao()
+	local rig = newRig("ThuocLao", "Human")
+	local skin = C(196, 146, 100)
+	local P = human(rig, rig.Root, CF(0, 3, 0), {
+		Skin = skin, Shirt = C(70, 52, 40), Sleeve = C(70, 52, 40), Leg = C(30, 30, 34),
+		Hair = C(235, 235, 235), RArm = 0.7, LArm = 0.1,
+	})
+	rig.Add(P.Head, "Band", V3(0.3, 1.42, 1.42), WHITE, CF(0, 0.4, 0) * VERT, { Shape = CYL })
+	rig.Add(P.Head, "Goatee", V3(0.3, 0.5, 0.2), WHITE, CF(0, -0.5, -0.52))
+	rig.Add(P.Head, "Mustache", V3(0.7, 0.12, 0.15), WHITE, CF(0, -0.2, -0.58))
+	local arm = P.RightArm
+	rig.Add(arm, "Pipe", V3(3.0, 0.55, 0.55), C(190, 160, 80), CF(0, -0.2, -0.5) * VERT, { Shape = CYL, Material = MAT.Wood })
+	rig.Add(arm, "PipeNode1", V3(0.15, 0.7, 0.7), C(110, 85, 40), CF(0, -0.7, -0.5) * VERT, { Shape = CYL })
+	rig.Add(arm, "PipeNode2", V3(0.15, 0.7, 0.7), C(110, 85, 40), CF(0, 0.4, -0.5) * VERT, { Shape = CYL })
+	rig.Add(arm, "Bowl", V3(0.55, 0.6, 0.6), C(60, 40, 30), CF(0.5, 0.6, -0.5) * VERT, { Shape = CYL })
+	rig.Add(arm, "Ember", V3(0.28, 0.28, 0.28), C(255, 110, 30), CF(0.5, 0.95, -0.5), { Shape = BALL, Material = MAT.Neon })
+	rig.Model:SetAttribute("RArm0", 0.7)
+	rig.Model:SetAttribute("LArm0", 0.1)
+	return rig.Model
+end
+
+local builders = {
+	Soldier = Rigs.Soldier, Gangster = Rigs.Gangster, DanTo = Rigs.DanTo,
+	DanViet = Rigs.DanViet, Farmer = Rigs.Farmer, ThuocLao = Rigs.ThuocLao,
+}
+function Rigs.Build(id)
+	return builders[id]()
+end
+
+-- ===== Đạn (client dùng) ===========================================
+function Rigs.DepProjectile()
+	local m, add = standalone("DepFx")
+	add("Sole", V3(0.9, 0.18, 2.2), C(60, 170, 90), CFrame.new())
+	add("Strap", V3(0.8, 0.22, 0.3), WHITE, CF(0, 0.1, -0.4))
+	return m
+end
+
+function Rigs.NonLaProjectile()
+	local m, add = standalone("NonLaFx")
+	Rigs.NonLaShape(add, 1.7, 0.8, CFrame.new())
+	return m
+end
+
+return Rigs
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX4">
+<Properties>
+<string name="Name">Build</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | Build: tiện ích dựng part, tam giác, ngôi sao vàng 3D, đường cong
+local Build = {}
+
+local V3 = Vector3.new
+
+-- mk(tên, size, màu, cframe, {Shape, Material, Transparency, Reflectance, Mesh, Wedge, Collide, Query, Shadow, Parent})
+function Build.Maker(defaultParent)
+	local function mk(name, size, color, cf, o)
+		o = o or {}
+		local p
+		if o.Wedge then
+			p = Instance.new("WedgePart")
+		else
+			p = Instance.new("Part")
+			if o.Shape then
+				p.Shape = o.Shape
+			end
+		end
+		p.Name = name
+		p.Size = size
+		p.Color = color
+		p.Material = o.Material or Enum.Material.SmoothPlastic
+		p.Transparency = o.Transparency or 0
+		p.Reflectance = o.Reflectance or 0
+		p.Anchored = true
+		p.CanCollide = o.Collide == true
+		p.CanTouch = false
+		p.CanQuery = o.Query == true
+		p.CastShadow = o.Shadow ~= false
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.CFrame = cf
+		if o.Mesh then
+			local m = Instance.new("SpecialMesh")
+			m.MeshType = o.Mesh
+			m.Parent = p
+		end
+		p.Parent = o.Parent or defaultParent
+		return p
+	end
+	return mk
+end
+
+-- khối cầu dẹt/ellipsoid (SpecialMesh Sphere co giãn theo size)
+function Build.Blob(mk, name, size, color, cf, o)
+	o = o or {}
+	o.Mesh = Enum.MeshType.Sphere
+	return mk(name, size, color, cf, o)
+end
+
+-- Tam giác phẳng bằng 2 WedgePart. a,b,c: Vector3 thế giới/local của model
+function Build.Triangle(mk, a, b, c, thick, color, name, o)
+	o = o or {}
+	local ab, ac, bc = b - a, c - a, c - b
+	local abd, acd, bcd = ab:Dot(ab), ac:Dot(ac), bc:Dot(bc)
+	if abd > acd and abd > bcd then
+		c, a = a, c
+	elseif acd > bcd and acd > abd then
+		a, b = b, a
+	end
+	ab, ac, bc = b - a, c - a, c - b
+	local cross = ac:Cross(ab)
+	if cross.Magnitude < 1e-6 then
+		return
+	end
+	local right = cross.Unit
+	local up = bc:Cross(right).Unit
+	local back = bc.Unit
+	local height = math.abs(ab:Dot(up))
+	local l1, l2 = math.abs(ab:Dot(back)), math.abs(ac:Dot(back))
+	if height < 0.001 then
+		return
+	end
+	o.Wedge = true
+	if l1 > 0.001 then
+		mk(name or "Tri", V3(thick, height, l1), color, CFrame.fromMatrix((a + b) / 2, right, up, back), o)
+	end
+	if l2 > 0.001 then
+		mk(name or "Tri", V3(thick, height, l2), color, CFrame.fromMatrix((a + c) / 2, -right, up, -back), o)
+	end
+end
+
+-- Ngôi sao 5 cánh (mặt trước = -Z của cf, đỉnh sao hướng +Y của cf). R = bán kính ngoài
+function Build.Star(mk, cf, R, thick, color, o)
+	local r = R * 0.382
+	local pts = {}
+	for i = 0, 9 do
+		local ang = math.rad(90 + 36 * i)
+		local rr = (i % 2 == 0) and R or r
+		pts[#pts + 1] = cf * V3(math.cos(ang) * rr, math.sin(ang) * rr, 0)
+	end
+	local center = cf.Position
+	for i = 1, 10 do
+		local opts = o and table.clone(o) or {}
+		Build.Triangle(mk, center, pts[i], pts[i % 10 + 1], thick, color, "Star", opts)
+	end
+end
+
+-- lấy mẫu đường cong: fn(u) -> Vector3, u từ 0..1
+function Build.Curve(fn, n)
+	local pts = {}
+	for i = 0, n do
+		pts[#pts + 1] = fn(i / n)
+	end
+	return pts
+end
+
+-- lấy điểm cách đều theo độ dài cung
+function Build.Resample(dense, spacing)
+	local out = { dense[1] }
+	local target = spacing
+	local cum = 0
+	for i = 2, #dense do
+		local a, b = dense[i - 1], dense[i]
+		local seg = (b - a).Magnitude
+		while seg > 0 and cum + seg >= target do
+			out[#out + 1] = a:Lerp(b, (target - cum) / seg)
+			target += spacing
+		end
+		cum += seg
+	end
+	return out
+end
+
+-- tạo Model có Pivot ở gốc toạ độ
+function Build.NewModel(name)
+	local model = Instance.new("Model")
+	model.Name = name
+	local mk = Build.Maker(model)
+	local pivot = mk("Pivot", V3(0.2, 0.2, 0.2), Color3.new(1, 1, 1), CFrame.new(), { Transparency = 1, Shadow = false })
+	model.PrimaryPart = pivot
+	return model, mk
+end
+
+return Build
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX5">
+<Properties>
+<string name="Name">CrateBuilder</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | CrateBuilder: dựng Vietnam Crate (rồng, bánh chưng, nón lá, sao vàng, sen) + bục + hiệu ứng
+local Shared = script.Parent
+local Config = require(Shared:WaitForChild("Config"))
+local Rigs = require(Shared:WaitForChild("Rigs"))
+local Build = require(Shared:WaitForChild("Build"))
+
+local CrateBuilder = {}
+CrateBuilder.StageHeight = 1.9
+
+local C, V3, CF, ANG = Color3.fromRGB, Vector3.new, CFrame.new, CFrame.Angles
+local rad, sin, cos, pi = math.rad, math.sin, math.cos, math.pi
+local MAT = Enum.Material
+local BALL, CYL = Enum.PartType.Ball, Enum.PartType.Cylinder
+local VERT = ANG(0, 0, rad(90)) -- trục cylinder X -> Y
+local FLATZ = ANG(0, rad(90), 0) -- trục cylinder X -> Z
+
+local RED, DRED, BRED = C(206, 24, 28), C(120, 10, 16), C(238, 52, 46)
+local GOLD, DGOLD, LGOLD = C(255, 200, 40), C(214, 148, 24), C(255, 232, 140)
+local PINK, LPINK, WPINK = C(255, 120, 170), C(255, 172, 205), C(255, 228, 238)
+
+local HAT_Y, HAT_R, HAT_H = 5.4, 4.7, 2.4
+
+local function blob(mk, name, size, color, cf, o)
+	return Build.Blob(mk, name, size, color, cf, o)
+end
+
+-- ===== Rồng ========================================================
+local function dragonBody(mk, pts, s, finFn)
+	local n = #pts
+	for i = 1, n do
+		local t = (i - 1) / math.max(1, n - 1)
+		local r = (0.2 + 0.8 * math.min(1, t * 2.2)) * s * 0.55
+		if t > 0.9 then
+			r = r * 0.9
+		end
+		local p = pts[i]
+		mk("DragonSeg", V3(r * 2, r * 2, r * 2), (i % 4 == 0) and DGOLD or GOLD, CF(p),
+			{ Shape = BALL, Reflectance = 0.12 })
+		if i % 2 == 0 and i > 2 and i < n - 1 then
+			local dir = finFn(p, i)
+			local c = p + dir * (r + 0.25 * s)
+			blob(mk, "Fin", V3(0.16 * s, 0.5 * s, 0.95 * s), BRED, CFrame.lookAt(c, c + dir), { Material = MAT.Neon })
+		end
+	end
+	local tailDir = (pts[1] - pts[math.min(4, n)]).Unit
+	local tc = pts[1] + tailDir * 0.7 * s
+	blob(mk, "TailFlame", V3(0.35 * s, 0.35 * s, 1.5 * s), BRED, CFrame.lookAt(tc, tc + tailDir), { Material = MAT.Neon })
+end
+
+local function dragonHead(mk, pos, fwd, s, pearl)
+	local hcf = CFrame.lookAt(pos, pos + fwd)
+	local function P(x, y, z)
+		return hcf * CF(x * s, y * s, z * s)
+	end
+	blob(mk, "Skull", V3(1.5 * s, 1.3 * s, 1.9 * s), GOLD, hcf, { Reflectance = 0.12 })
+	blob(mk, "Snout", V3(1.0 * s, 0.62 * s, 1.5 * s), GOLD, P(0, -0.1, -1.2), { Reflectance = 0.12 })
+	blob(mk, "Jaw", V3(0.86 * s, 0.34 * s, 1.3 * s), DGOLD, P(0, -0.52, -1.05) * ANG(rad(-6), 0, 0))
+	blob(mk, "Tongue", V3(0.4 * s, 0.12 * s, 1.0 * s), BRED, P(0, -0.38, -1.05), { Material = MAT.Neon })
+	for _, sx in ipairs({ -1, 1 }) do
+		blob(mk, "Nostril", V3(0.2 * s, 0.2 * s, 0.2 * s), C(40, 20, 10), P(sx * 0.22, 0.05, -1.9))
+		blob(mk, "Fang", V3(0.12 * s, 0.38 * s, 0.12 * s), C(255, 255, 245), P(sx * 0.3, -0.5, -1.55))
+		blob(mk, "EyeW", V3(0.42 * s, 0.4 * s, 0.34 * s), C(255, 255, 240), P(sx * 0.62, 0.3, -0.5))
+		blob(mk, "EyeP", V3(0.22 * s, 0.22 * s, 0.2 * s), C(255, 40, 30), P(sx * 0.7, 0.3, -0.62), { Material = MAT.Neon })
+		blob(mk, "Brow", V3(0.55 * s, 0.16 * s, 0.45 * s), DGOLD, P(sx * 0.62, 0.62, -0.5) * ANG(0, 0, rad(sx * -18)))
+		blob(mk, "Horn", V3(0.42 * s, 0.42 * s, 0.42 * s), LGOLD, P(sx * 0.4, 0.75, 0.25))
+		blob(mk, "Horn", V3(0.32 * s, 0.32 * s, 0.32 * s), LGOLD, P(sx * 0.6, 1.2, 0.7))
+		blob(mk, "Horn", V3(0.2 * s, 0.2 * s, 0.2 * s), LGOLD, P(sx * 0.82, 1.6, 1.25))
+		for k = 0, 1 do
+			local base = P(sx * 0.5, -0.12 - k * 0.1, -1.6).Position
+			local dir = hcf:VectorToWorldSpace(V3(sx * (0.55 + k * 0.25), -0.12 - k * 0.1, 0.8).Unit)
+			local L = (3.4 - k * 0.9) * s
+			local mid = base + dir * (L / 2)
+			blob(mk, "Whisker", V3(0.1 * s, 0.1 * s, L), LGOLD, CFrame.lookAt(mid, mid + dir),
+				{ Material = MAT.Neon, Transparency = 0.1 })
+		end
+	end
+	for k = 0, 5 do
+		blob(mk, "Mane", V3(0.28 * s, (1.1 - k * 0.1) * s, 0.9 * s), (k % 2 == 0) and BRED or C(255, 130, 30),
+			P(0, 0.85 - k * 0.05, 0.9 + k * 0.8), { Material = MAT.Neon })
+	end
+	if pearl then
+		local pp = P(0, 0.35, -4.4)
+		local pearlPart = mk("Pearl", V3(1.5 * s, 1.5 * s, 1.5 * s), C(190, 255, 245), pp, { Shape = BALL, Material = MAT.Neon })
+		local l = Instance.new("PointLight")
+		l.Color = C(160, 255, 235)
+		l.Range = 24
+		l.Brightness = 2.5
+		l.Parent = pearlPart
+		mk("PearlGlow", V3(2.7 * s, 2.7 * s, 2.7 * s), C(120, 255, 230), pp,
+			{ Shape = BALL, Material = MAT.Neon, Transparency = 0.8, Shadow = false })
+	end
+end
+
+local function finOutward(p)
+	local radial = V3(p.X, 0, p.Z)
+	if radial.Magnitude < 0.3 then
+		radial = V3(0, 0, 1)
+	end
+	return (radial.Unit * 0.8 + V3(0, 0.8, 0)).Unit
+end
+
+local function topDragon(mk)
+	local y0 = HAT_Y + HAT_H * (1 - 1.2 / HAT_R) + 0.55
+	local dense = Build.Curve(function(u)
+		if u < 0.8 then
+			local k = u / 0.8
+			local ang = rad(-120) + k * rad(450)
+			local rho = 4.1 - k * 2.9
+			local y = HAT_Y + HAT_H * (1 - rho / HAT_R) + 0.55
+			return V3(rho * sin(ang), y, -rho * cos(ang))
+		end
+		local k = (u - 0.8) / 0.2
+		return V3(1.2 * sin(rad(330)) + 0.9 * sin(k * 2 * pi), y0 + k * 3.8, -1.2 * cos(rad(330)) - 1.0 * k)
+	end, 260)
+	local pts = Build.Resample(dense, 0.58)
+	dragonBody(mk, pts, 1.5, finOutward)
+	dragonHead(mk, pts[#pts], V3(0, -0.1, -1).Unit, 1.5, true)
+end
+
+local function sideDragon(mk, sx)
+	mk("SidePlate", V3(0.16, 3.6, 4.2), DRED, CF(sx * 3.52, 2.85, 0))
+	mk("SideFrameT", V3(0.2, 0.18, 4.4), GOLD, CF(sx * 3.56, 4.72, 0), { Reflectance = 0.15 })
+	mk("SideFrameB", V3(0.2, 0.18, 4.4), GOLD, CF(sx * 3.56, 0.98, 0), { Reflectance = 0.15 })
+	mk("SideFrameF", V3(0.2, 3.6, 0.18), GOLD, CF(sx * 3.56, 2.85, -2.1), { Reflectance = 0.15 })
+	mk("SideFrameK", V3(0.2, 3.6, 0.18), GOLD, CF(sx * 3.56, 2.85, 2.1), { Reflectance = 0.15 })
+	local x = sx * 3.66
+	local dense = Build.Curve(function(u)
+		return V3(x, 2.85 + 0.95 * sin(u * 2 * pi * 1.4 + 0.5), 1.8 - 2.7 * u)
+	end, 120)
+	local pts = Build.Resample(dense, 0.34)
+	dragonBody(mk, pts, 0.9, function()
+		return V3(sx * 0.7, 0.7, 0).Unit
+	end)
+	dragonHead(mk, pts[#pts], V3(0, 0.1, -1).Unit, 0.8, false)
+	-- mây vàng trang trí
+	for i = 1, 4 do
+		blob(mk, "Cloud", V3(0.2, 0.5, 0.5), LGOLD, CF(x, 1.5 + (i % 2) * 2.7, 1.6 - i * 0.8), { Material = MAT.Neon, Transparency = 0.25 })
+	end
+end
+
+-- ===== Bánh chưng ==================================================
+local function banhChung(mk, cf)
+	local GREEN, LGREEN, DGREEN, LAT = C(34, 110, 48), C(96, 168, 78), C(20, 78, 34), C(232, 206, 140)
+	mk("Cake", V3(3.4, 2.3, 3.4), GREEN, cf * CF(0, 1.15, 0), { Material = MAT.Fabric, Collide = true })
+	mk("CakeTop", V3(3.1, 0.14, 3.1), LGREEN, cf * CF(0, 2.33, 0), { Material = MAT.Fabric })
+	for i = -1, 1 do
+		mk("Vein", V3(0.1, 0.06, 3.0), DGREEN, cf * CF(i * 0.8, 2.42, 0))
+	end
+	mk("LatTopX", V3(3.5, 0.16, 0.32), LAT, cf * CF(0, 2.44, 0))
+	mk("LatTopZ", V3(0.32, 0.16, 3.5), LAT, cf * CF(0, 2.44, 0))
+	for _, sg in ipairs({ -1, 1 }) do
+		mk("LatF", V3(0.32, 2.5, 0.14), LAT, cf * CF(0, 1.15, sg * 1.72))
+		mk("LatS", V3(0.14, 2.5, 0.32), LAT, cf * CF(sg * 1.72, 1.15, 0))
+		mk("BeltF", V3(3.5, 0.3, 0.14), LAT, cf * CF(0, 1.15, sg * 1.72))
+		mk("BeltS", V3(0.14, 0.3, 3.5), LAT, cf * CF(sg * 1.72, 1.15, 0))
+	end
+	blob(mk, "Bow", V3(0.9, 0.35, 0.5), BRED, cf * CF(0.35, 2.62, 0) * ANG(0, rad(20), rad(15)))
+	blob(mk, "Bow", V3(0.9, 0.35, 0.5), BRED, cf * CF(-0.35, 2.62, 0) * ANG(0, rad(-20), rad(-15)))
+	mk("Knot", V3(0.4, 0.4, 0.4), GOLD, cf * CF(0, 2.62, 0), { Shape = BALL, Material = MAT.Neon })
+end
+
+-- ===== Hoa sen (hào quang phía sau) ===============================
+local function lotus(mk, cf)
+	local function layer(count, span, length, width, dist, zOff, c1, c2)
+		for i = 0, count - 1 do
+			local phi = rad(-span / 2 + span * i / (count - 1))
+			local dx, dy = sin(phi), cos(phi)
+			local rot = ANG(0, 0, -phi)
+			local cen = cf * CF(dx * (dist + length / 2), dy * (dist + length / 2), zOff) * rot
+			blob(mk, "Petal", V3(width, length, 0.34), c1, cen, { Reflectance = 0.05 })
+			local tip = cf * CF(dx * (dist + length * 0.78), dy * (dist + length * 0.78), zOff - 0.12) * rot
+			blob(mk, "PetalTip", V3(width * 0.7, length * 0.42, 0.3), c2, tip)
+		end
+	end
+	layer(13, 250, 5.4, 2.3, 3.0, 0.7, PINK, LPINK)
+	layer(11, 220, 4.4, 2.1, 2.4, 0.35, LPINK, WPINK)
+	layer(9, 180, 3.4, 1.9, 1.8, 0.0, WPINK, C(255, 250, 250))
+	mk("LotusHeart", V3(0.5, 3.4, 3.4), GOLD, cf * CF(0, 0, -0.35) * FLATZ, { Shape = CYL, Material = MAT.Neon })
+	for i = 0, 13 do
+		local a = i / 14 * 2 * pi
+		blob(mk, "Stamen", V3(0.3, 0.7, 0.3), LGOLD, cf * CF(cos(a) * 1.2, sin(a) * 1.2, -0.7) * ANG(0, 0, a - pi / 2),
+			{ Material = MAT.Neon })
+	end
+	local glow = mk("LotusGlow", V3(1, 1, 1), PINK, cf * CF(0, 0, 1.5), { Transparency = 1, Shadow = false })
+	local l = Instance.new("PointLight")
+	l.Color = C(255, 150, 200)
+	l.Range = 36
+	l.Brightness = 2
+	l.Parent = glow
+end
+
+-- ===== Các phần của Crate ========================================
+-- Crate: thùng đỏ + sao vàng + nón lá + rồng (gốc toạ độ = giữa đáy thùng, mặt trước = -Z)
+function CrateBuilder.Crate()
+	local model, mk = Build.NewModel("Crate")
+	local R = { Reflectance = 0.15 }
+	mk("Foot", V3(8.0, 0.6, 6.0), DGOLD, CF(0, 0.3, 0), { Reflectance = 0.15 })
+	mk("Body", V3(7, 4.4, 5), RED, CF(0, 2.8, 0), { Reflectance = 0.05 })
+	mk("Rim", V3(7.4, 0.4, 5.4), GOLD, CF(0, 5.2, 0), R)
+	mk("BandL", V3(7.1, 0.34, 5.1), GOLD, CF(0, 1.35, 0), { Reflectance = 0.15 })
+	mk("BandU", V3(7.1, 0.34, 5.1), GOLD, CF(0, 4.55, 0), { Reflectance = 0.15 })
+	for _, sx in ipairs({ -1, 1 }) do
+		for _, sz in ipairs({ -1, 1 }) do
+			mk("Post", V3(0.6, 4.6, 0.6), GOLD, CF(sx * 3.45, 2.9, sz * 2.45), { Reflectance = 0.15 })
+		end
+	end
+	-- mặt trước: tấm đỏ + viền vàng + sao vàng
+	mk("Plate", V3(5.0, 3.0, 0.14), BRED, CF(0, 2.95, -2.57))
+	mk("FrameT", V3(5.3, 0.2, 0.22), GOLD, CF(0, 4.5, -2.6), { Reflectance = 0.15 })
+	mk("FrameB", V3(5.3, 0.2, 0.22), GOLD, CF(0, 1.4, -2.6), { Reflectance = 0.15 })
+	mk("FrameL", V3(0.2, 3.1, 0.22), GOLD, CF(-2.6, 2.95, -2.6), { Reflectance = 0.15 })
+	mk("FrameR", V3(0.2, 3.1, 0.22), GOLD, CF(2.6, 2.95, -2.6), { Reflectance = 0.15 })
+	mk("StarDisc", V3(0.1, 2.9, 2.9), DRED, CF(0, 2.95, -2.65) * FLATZ, { Shape = CYL })
+	Build.Star(mk, CF(0, 2.9, -2.74), 1.35, 0.22, C(255, 214, 0), { Material = MAT.Neon })
+	-- nón lá làm nắp
+	Rigs.NonLaShape(mk, HAT_R, HAT_H, CF(0, HAT_Y, 0))
+	mk("HatBand", V3(0.3, HAT_R * 2 + 0.3, HAT_R * 2 + 0.3), RED, CF(0, HAT_Y - 0.05, 0) * VERT, { Shape = CYL })
+	for _, sx in ipairs({ -1, 1 }) do
+		mk("Strap", V3(0.4, 3.4, 0.14), C(255, 70, 110), CF(sx * 4.2, 3.7, -1.2))
+		mk("Tassel", V3(0.6, 0.6, 0.6), GOLD, CF(sx * 4.2, 1.9, -1.2), { Shape = BALL, Material = MAT.Neon })
+	end
+	topDragon(mk)
+	sideDragon(mk, -1)
+	sideDragon(mk, 1)
+	return model
+end
+
+-- Decor: 2 bánh chưng hai bên + hoa sen phía sau (đứng yên)
+function CrateBuilder.Decor()
+	local model, mk = Build.NewModel("Decor")
+	banhChung(mk, CF(-6.8, 0, -1.3) * ANG(0, rad(-18), 0))
+	banhChung(mk, CF(6.8, 0, -1.3) * ANG(0, rad(18), 0))
+	lotus(mk, CF(0, 7.0, 5.2))
+	return model
+end
+
+-- bản xem trước cho UI (ViewportFrame)
+function CrateBuilder.Preview()
+	local model = Instance.new("Model")
+	model.Name = "CratePreview"
+	CrateBuilder.Crate().Parent = model
+	CrateBuilder.Decor().Parent = model
+	return model
+end
+
+-- Bục tròn + đèn lồng
+function CrateBuilder.Stage()
+	local model, mk = Build.NewModel("Stage")
+	local ST = CrateBuilder.StageHeight
+	mk("Tier1", V3(1.0, 30, 30), C(150, 30, 28), CF(0, 0.5, 0) * VERT,
+		{ Shape = CYL, Collide = true, Query = true, Material = MAT.Slate })
+	mk("Tier2", V3(0.5, 27.2, 27.2), DGOLD, CF(0, 1.25, 0) * VERT, { Shape = CYL, Collide = true, Query = true, Reflectance = 0.15 })
+	mk("Tier3", V3(0.4, 25.6, 25.6), C(244, 230, 190), CF(0, 1.7, 0) * VERT,
+		{ Shape = CYL, Collide = true, Query = true, Material = MAT.Marble })
+	mk("GlowRing", V3(0.22, 28.6, 28.6), GOLD, CF(0, 1.02, 0) * VERT, { Shape = CYL, Material = MAT.Neon, Shadow = false })
+	for i = 0, 23 do
+		local a = i / 24 * 2 * pi
+		local pos = V3(cos(a) * 10.6, 1.98, sin(a) * 10.6)
+		blob(mk, "StagePetal", V3(1.0, 0.2, 2.6), (i % 2 == 0) and PINK or LPINK,
+			CFrame.lookAt(pos, pos + V3(cos(a), 0, sin(a))), { Shadow = false })
+	end
+	for i = 0, 15 do
+		local a = i / 16 * 2 * pi + 0.1
+		local pos = V3(cos(a) * 7.6, 1.98, sin(a) * 7.6)
+		blob(mk, "StagePetal", V3(0.8, 0.18, 2.0), WPINK, CFrame.lookAt(pos, pos + V3(cos(a), 0, sin(a))), { Shadow = false })
+	end
+	for i = 0, 5 do
+		local a = rad(20 + 60 * i)
+		local px, pz = cos(a) * 14.2, sin(a) * 14.2
+		mk("LanternPole", V3(0.35, 5.5, 0.35), C(110, 70, 40), CF(px, 1.0 + 2.75, pz), { Material = MAT.Wood })
+		local lan = blob(mk, "Lantern", V3(1.8, 2.2, 1.8), BRED, CF(px, 7.0, pz), { Material = MAT.Neon })
+		mk("LanternCap", V3(0.3, 1.2, 1.2), GOLD, CF(px, 8.2, pz) * VERT, { Shape = CYL })
+		mk("LanternTassel", V3(0.4, 0.4, 0.4), GOLD, CF(px, 5.7, pz), { Shape = BALL, Material = MAT.Neon })
+		local l = Instance.new("PointLight")
+		l.Color = C(255, 150, 70)
+		l.Range = 18
+		l.Brightness = 1.4
+		l.Parent = lan
+	end
+	mk("Collider", V3(8.4, 6, 6.4), RED, CF(0, ST + 3, 0), { Collide = true, Transparency = 1, Shadow = false })
+	return model
+end
+
+local function emitter(parent, props)
+	local pe = Instance.new("ParticleEmitter")
+	for k, v in pairs(props) do
+		pe[k] = v
+	end
+	pe.Parent = parent
+	return pe
+end
+
+-- Hiệu ứng: cột sáng, vòng hạt xoay, quả cầu quay quanh, hạt vàng, cánh hoa rơi, khói vàng
+function CrateBuilder.Fx()
+	local model, mk = Build.NewModel("Fx")
+	local ST = CrateBuilder.StageHeight
+	mk("Beam", V3(80, 7.5, 7.5), GOLD, CF(0, ST + 40, 0) * VERT,
+		{ Shape = CYL, Material = MAT.Neon, Transparency = 0.9, Shadow = false })
+	mk("BeamCore", V3(80, 3.2, 3.2), C(255, 240, 170), CF(0, ST + 40, 0) * VERT,
+		{ Shape = CYL, Material = MAT.Neon, Transparency = 0.86, Shadow = false })
+	local rings = { { 11.5, 3.4, 18 }, { 8.8, 8.0, 14 }, { 13.5, 12.0, 22 } }
+	for ri, cfg in ipairs(rings) do
+		local ring = Instance.new("Model")
+		ring.Name = "Ring" .. ri
+		local rmk = Build.Maker(ring)
+		local pv = rmk("Pivot", V3(0.2, 0.2, 0.2), RED, CF(0, ST + cfg[2], 0), { Transparency = 1, Shadow = false })
+		ring.PrimaryPart = pv
+		for i = 0, cfg[3] - 1 do
+			local a = i / cfg[3] * 2 * pi
+			local big = (i % 3 == 0)
+			blob(rmk, "Dot", big and V3(1.1, 0.35, 1.1) or V3(0.5, 0.5, 0.5), big and GOLD or PINK,
+				CF(cos(a) * cfg[1], ST + cfg[2], sin(a) * cfg[1]), { Material = MAT.Neon, Shadow = false })
+		end
+		ring.Parent = model
+	end
+	for i = 1, 5 do
+		local orb = mk("Orb" .. i, V3(1, 1, 1), (i % 2 == 0) and PINK or GOLD, CF(0, ST + 6, 0),
+			{ Shape = BALL, Material = MAT.Neon, Shadow = false })
+		local a0 = Instance.new("Attachment")
+		a0.Position = V3(0, 0.5, 0)
+		a0.Parent = orb
+		local a1 = Instance.new("Attachment")
+		a1.Position = V3(0, -0.5, 0)
+		a1.Parent = orb
+		local tr = Instance.new("Trail")
+		tr.Attachment0 = a0
+		tr.Attachment1 = a1
+		tr.Lifetime = 0.9
+		tr.Color = ColorSequence.new(orb.Color, C(255, 255, 255))
+		tr.Transparency = NumberSequence.new(0.1, 1)
+		tr.LightEmission = 1
+		tr.Parent = orb
+		local l = Instance.new("PointLight")
+		l.Color = orb.Color
+		l.Range = 12
+		l.Brightness = 1
+		l.Parent = orb
+	end
+	local function ep(name, size, cf)
+		return mk(name, size, GOLD, cf, { Transparency = 1, Shadow = false })
+	end
+	local fade = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, 0),
+		NumberSequenceKeypoint.new(0.8, 0.2), NumberSequenceKeypoint.new(1, 1) })
+	local e1 = ep("SparkleEmit", V3(16, 1, 14), CF(0, ST + 0.6, 0))
+	emitter(e1, {
+		Texture = "rbxasset://textures/particles/sparkles_main.dds",
+		Color = ColorSequence.new(GOLD, LGOLD),
+		LightEmission = 1,
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(0.3, 0.9),
+			NumberSequenceKeypoint.new(1, 0) }),
+		Lifetime = NumberRange.new(2, 3.5),
+		Speed = NumberRange.new(3, 7),
+		Rate = 28,
+		Acceleration = V3(0, 3, 0),
+		SpreadAngle = Vector2.new(15, 15),
+		Rotation = NumberRange.new(0, 360),
+		RotSpeed = NumberRange.new(-60, 60),
+		Transparency = fade,
+	})
+	local pl = Instance.new("PointLight")
+	pl.Color = GOLD
+	pl.Range = 50
+	pl.Brightness = 2.2
+	pl.Parent = e1
+	local e2 = ep("PetalEmit", V3(22, 1, 22), CF(0, ST + 24, 0))
+	emitter(e2, {
+		Texture = "rbxasset://textures/particles/sparkles_main.dds",
+		Color = ColorSequence.new(PINK, WPINK),
+		LightEmission = 0.6,
+		Size = NumberSequence.new(0.9),
+		Lifetime = NumberRange.new(5, 7),
+		Speed = NumberRange.new(1, 3),
+		Rate = 8,
+		EmissionDirection = Enum.NormalId.Bottom,
+		Acceleration = V3(0, -3, 0),
+		Rotation = NumberRange.new(0, 360),
+		RotSpeed = NumberRange.new(-90, 90),
+		Transparency = fade,
+	})
+	local e3 = ep("GlowEmit", V3(26, 1, 26), CF(0, ST + 0.4, 0))
+	emitter(e3, {
+		Texture = "rbxasset://textures/particles/smoke_main.dds",
+		Color = ColorSequence.new(C(255, 200, 80), C(255, 120, 60)),
+		LightEmission = 0.8,
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3), NumberSequenceKeypoint.new(1, 6) }),
+		Lifetime = NumberRange.new(2, 3),
+		Speed = NumberRange.new(1, 2),
+		Rate = 6,
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.85), NumberSequenceKeypoint.new(1, 1) }),
+	})
+	local burstPart = ep("Burst", V3(1, 1, 1), CF(0, ST + 4, 0))
+	emitter(burstPart, {
+		Texture = "rbxasset://textures/particles/sparkles_main.dds",
+		Color = ColorSequence.new(GOLD, PINK),
+		LightEmission = 1,
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.4), NumberSequenceKeypoint.new(1, 0) }),
+		Lifetime = NumberRange.new(1.2, 2.4),
+		Speed = NumberRange.new(20, 45),
+		Rate = 0,
+		Enabled = false,
+		SpreadAngle = Vector2.new(180, 180),
+		Drag = 3,
+		Acceleration = V3(0, -6, 0),
+	})
+	return model
+end
+
+-- Toàn bộ bục Vietnam Crate (đặt ngoài thế giới)
+function CrateBuilder.BuildStand()
+	local ST = CrateBuilder.StageHeight
+	local stand = Instance.new("Model")
+	stand.Name = "CrateStand"
+	local pv = Instance.new("Part")
+	pv.Name = "Pivot"
+	pv.Size = V3(0.2, 0.2, 0.2)
+	pv.Transparency = 1
+	pv.Anchored = true
+	pv.CanCollide = false
+	pv.CanQuery = false
+	pv.CanTouch = false
+	pv.CFrame = CFrame.new()
+	pv.Parent = stand
+	stand.PrimaryPart = pv
+
+	CrateBuilder.Stage().Parent = stand
+	local crate = CrateBuilder.Crate()
+	crate:PivotTo(CF(0, ST, 0))
+	crate.Parent = stand
+	local decor = CrateBuilder.Decor()
+	decor:PivotTo(CF(0, ST, 0))
+	decor.Parent = stand
+	CrateBuilder.Fx().Parent = stand
+
+	local pp = Instance.new("Part")
+	pp.Name = "PromptPart"
+	pp.Size = V3(3, 3, 3)
+	pp.Transparency = 1
+	pp.Anchored = true
+	pp.CanCollide = false
+	pp.CanQuery = false
+	pp.CanTouch = false
+	pp.CFrame = CF(0, ST + 2.5, -7)
+	pp.Parent = stand
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "CratePrompt"
+	prompt.ActionText = "Mở Vietnam Crate"
+	prompt.ObjectText = Config.Crates.VietnamCrate.Price .. " 💎"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 20
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = pp
+
+	local tp = Instance.new("Part")
+	tp.Name = "TitlePart"
+	tp.Size = V3(1, 1, 1)
+	tp.Transparency = 1
+	tp.Anchored = true
+	tp.CanCollide = false
+	tp.CanQuery = false
+	tp.CanTouch = false
+	tp.CFrame = CF(0, ST + 17, 0)
+	tp.Parent = stand
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(340, 100)
+	bb.AlwaysOnTop = false
+	bb.MaxDistance = 260
+	bb.LightInfluence = 0
+	bb.Parent = tp
+	local t1 = Instance.new("TextLabel")
+	t1.BackgroundTransparency = 1
+	t1.Size = UDim2.new(1, 0, 0.6, 0)
+	t1.Text = "VIETNAM CRATE"
+	t1.Font = Enum.Font.GothamBold
+	t1.TextScaled = true
+	t1.TextColor3 = GOLD
+	t1.Parent = bb
+	local st1 = Instance.new("UIStroke")
+	st1.Color = DRED
+	st1.Thickness = 3
+	st1.Parent = t1
+	local t2 = Instance.new("TextLabel")
+	t2.BackgroundTransparency = 1
+	t2.Position = UDim2.new(0, 0, 0.62, 0)
+	t2.Size = UDim2.new(1, 0, 0.34, 0)
+	t2.Text = "Unit HIẾM  •  " .. Config.Crates.VietnamCrate.Price .. " 💎"
+	t2.Font = Enum.Font.GothamBold
+	t2.TextScaled = true
+	t2.TextColor3 = C(255, 255, 255)
+	t2.Parent = bb
+	local st2 = Instance.new("UIStroke")
+	st2.Color = C(0, 0, 0)
+	st2.Thickness = 2
+	st2.Parent = t2
+	return stand
+end
+
+return CrateBuilder
+]]></ProtectedString>
+</Properties>
+</Item>
+</Item>
+</Item>
+<Item class="ServerScriptService" referent="RBX13">
+<Properties>
+<string name="Name">ServerScriptService</string>
+</Properties>
+<Item class="Folder" referent="RBX12">
+<Properties>
+<string name="Name">VTDServer</string>
+</Properties>
+<Item class="Script" referent="RBX8">
+<Properties>
+<string name="Name">Main</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | Main (Script): khởi động server
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+-- giữ người chơi chưa spawn cho tới khi bản đồ dựng xong
+Players.CharacterAutoLoads = false
+
+local Folder = script.Parent
+local Shared = ReplicatedStorage:WaitForChild("VTD")
+require(Shared:WaitForChild("Config"))
+
+-- Remotes
+local remotes = Instance.new("Folder")
+remotes.Name = "VTDRemotes"
+local function make(name, class)
+	local r = Instance.new(class or "RemoteEvent")
+	r.Name = name
+	r.Parent = remotes
+	return r
+end
+make("Fx")
+make("Notify")
+make("StartGame")
+make("PlaceUnit", "RemoteFunction")
+make("UpgradeUnit", "RemoteFunction")
+make("SellUnit", "RemoteFunction")
+make("OpenCrate", "RemoteFunction")
+remotes.Parent = ReplicatedStorage
+
+pcall(function()
+	StarterPlayer.CameraMaxZoomDistance = 260
+	StarterPlayer.CameraMinZoomDistance = 0.5
+	StarterPlayer.CharacterWalkSpeed = 24
+end)
+
+local MapBuilder = require(Folder:WaitForChild("MapBuilder"))
+local Data = require(Folder:WaitForChild("Data"))
+local Game = require(Folder:WaitForChild("Game"))
+
+local ok, built = pcall(MapBuilder.Build)
+if not ok then
+	warn("[VTD] Lỗi khi dựng bản đồ: " .. tostring(built))
+	built = {}
+end
+
+Game.Init(remotes, Data, built.GateLabel)
+Game.Start()
+
+Players.CharacterAutoLoads = true
+for _, p in ipairs(Players:GetPlayers()) do
+	task.spawn(function()
+		p:LoadCharacter()
+	end)
+end
+
+game:BindToClose(function()
+	Data.SaveAll()
+end)
+
+print("[VTD] Vietnam Tower Defense đã sẵn sàng!")
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX9">
+<Properties>
+<string name="Name">MapBuilder</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | MapBuilder (server): dựng bản đồ RỪNG NÚI
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
+
+local Shared = ReplicatedStorage:WaitForChild("VTD")
+local MapData = require(Shared:WaitForChild("MapData"))
+local Build = require(Shared:WaitForChild("Build"))
+local CrateBuilder = require(Shared:WaitForChild("CrateBuilder"))
+
+local MapBuilder = {}
+
+local C, V3, CF, ANG = Color3.fromRGB, Vector3.new, CFrame.new, CFrame.Angles
+local rad, sin, cos = math.rad, math.sin, math.cos
+local MAT = Enum.Material
+local BALL, CYL = Enum.PartType.Ball, Enum.PartType.Cylinder
+local VERT = ANG(0, 0, rad(90))
+local H = MapData.ArenaHalf
+local GOLD = C(255, 205, 0)
+local RED = C(218, 37, 29)
+
+local function trySet(inst, props)
+	for k, v in pairs(props) do
+		pcall(function()
+			inst[k] = v
+		end)
+	end
+end
+
+-- bảng hiệu nổi (BillboardGui)
+local function sign(parent, pos, text, color, size)
+	local p = Instance.new("Part")
+	p.Name = "Sign"
+	p.Size = V3(1, 1, 1)
+	p.Transparency = 1
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Position = pos
+	p.Parent = parent
+	local bb = Instance.new("BillboardGui")
+	bb.Size = size or UDim2.fromOffset(260, 60)
+	bb.AlwaysOnTop = false
+	bb.MaxDistance = 300
+	bb.LightInfluence = 0
+	bb.Parent = p
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.fromScale(1, 1)
+	t.Text = text
+	t.Font = Enum.Font.GothamBold
+	t.TextScaled = true
+	t.TextColor3 = color or GOLD
+	t.Parent = bb
+	local st = Instance.new("UIStroke")
+	st.Thickness = 2.5
+	st.Color = C(60, 10, 10)
+	st.Parent = t
+	return t
+end
+
+-- ===== Ánh sáng / không khí ========================================
+local function setupLighting()
+	trySet(Lighting, {
+		ClockTime = 16.2, Brightness = 2.6, GeographicLatitude = 20,
+		Ambient = C(105, 115, 125), OutdoorAmbient = C(125, 138, 140),
+		ColorShift_Top = C(255, 236, 205), GlobalShadows = true, ShadowSoftness = 0.3,
+		EnvironmentDiffuseScale = 0.6, EnvironmentSpecularScale = 0.6,
+	})
+	for _, ch in ipairs(Lighting:GetChildren()) do
+		if ch:IsA("Atmosphere") or ch:IsA("BloomEffect") or ch:IsA("SunRaysEffect")
+			or ch:IsA("ColorCorrectionEffect") then
+			ch:Destroy()
+		end
+	end
+	local atm = Instance.new("Atmosphere")
+	trySet(atm, { Density = 0.32, Offset = 0.25, Color = C(205, 216, 226), Decay = C(120, 128, 140), Glare = 0.35, Haze = 1.9 })
+	atm.Parent = Lighting
+	local bloom = Instance.new("BloomEffect")
+	trySet(bloom, { Intensity = 0.45, Size = 28, Threshold = 1.1 })
+	bloom.Parent = Lighting
+	local rays = Instance.new("SunRaysEffect")
+	trySet(rays, { Intensity = 0.1, Spread = 0.8 })
+	rays.Parent = Lighting
+	local cc = Instance.new("ColorCorrectionEffect")
+	trySet(cc, { Saturation = 0.2, Contrast = 0.06, TintColor = C(255, 247, 236) })
+	cc.Parent = Lighting
+end
+
+-- ===== Địa hình: đất, sông, núi bao quanh ==========================
+local function buildTerrain(rng)
+	local T = workspace.Terrain
+	T:Clear()
+	trySet(T, { WaterColor = C(58, 150, 175), WaterTransparency = 0.55, WaterWaveSize = 0.12, WaterWaveSpeed = 10, WaterReflectance = 0.6 })
+	pcall(function()
+		T:SetMaterialColor(MAT.Grass, C(84, 146, 56))
+		T:SetMaterialColor(MAT.Rock, C(112, 108, 98))
+		T:SetMaterialColor(MAT.Sand, C(226, 204, 150))
+		T:SetMaterialColor(MAT.Ground, C(120, 92, 62))
+	end)
+	local size = 2 * H + 140
+	T:FillBlock(CF(0, -6, 0), V3(size, 12, size), MAT.Grass)
+
+	-- sông uốn lượn: bãi cát hai bờ -> đào lòng sông -> đáy cát -> nước
+	local step = 6
+	local zMax = H + 70
+	local w = MapData.RiverHalfWidth
+	for z = -zMax, zMax, step do
+		T:FillBlock(CF(MapData.RiverX(z), -2, z), V3(w * 2 + 8, 4, step + 2), MAT.Sand)
+	end
+	for z = -zMax, zMax, step do
+		T:FillBlock(CF(MapData.RiverX(z), -3.75, z), V3(w * 2, 8.5, step + 2), MAT.Air)
+	end
+	for z = -zMax, zMax, step do
+		local x = MapData.RiverX(z)
+		T:FillBlock(CF(x, -10, z), V3(w * 2, 4, step + 2), MAT.Sand)
+		T:FillBlock(CF(x, -5, z), V3(w * 2, 6, step + 2), MAT.Water)
+	end
+	task.wait()
+
+	-- núi bao quanh (2 vòng: núi gần thấp, núi xa cao)
+	local cp, gp = MapData.CavePos, MapData.GatePos
+	local function skipInner(x, z)
+		if (x - (cp.X - 18)) ^ 2 + (z - cp.Z) ^ 2 < 40 * 40 then
+			return true
+		end
+		if (x - (gp.X + 20)) ^ 2 + (z - gp.Z) ^ 2 < 50 * 50 then
+			return true
+		end
+		return false
+	end
+	local count = 0
+	local function mountain(x, z, R, y, inner)
+		if inner and skipInner(x, z) then
+			return
+		end
+		T:FillBall(V3(x, y, z), R, MAT.Grass)
+		if y + R > 34 then
+			T:FillBall(V3(x + rng:NextNumber(-6, 6), y + R * 0.6, z + rng:NextNumber(-6, 6)), R * 0.5, MAT.Rock)
+		end
+		count += 1
+		if count % 8 == 0 then
+			task.wait()
+		end
+	end
+	local function ring(offMin, offMax, rMin, rMax, yMin, yMax, stepLen, inner)
+		local t = -H - 40
+		while t <= H + 40 do
+			for side = 1, 4 do
+				local off = H + rng:NextNumber(offMin, offMax)
+				local x, z
+				if side == 1 then
+					x, z = t, -off
+				elseif side == 2 then
+					x, z = t, off
+				elseif side == 3 then
+					x, z = -off, t
+				else
+					x, z = off, t
+				end
+				mountain(x + rng:NextNumber(-8, 8), z + rng:NextNumber(-8, 8), rng:NextNumber(rMin, rMax),
+					rng:NextNumber(yMin, yMax), inner)
+			end
+			t += stepLen
+		end
+	end
+	ring(12, 32, 34, 52, -6, 18, 26, true)
+	ring(55, 85, 50, 72, 6, 40, 40, false)
+end
+
+-- ===== Đường đi của kẻ thù =========================================
+local function buildPath(mk, rng)
+	local W = MapData.Waypoints
+	local pw = MapData.PathWidth
+	for i = 2, #W do
+		local a, b = W[i - 1], W[i]
+		local len = (b - a).Magnitude
+		local mid = (a + b) / 2
+		local cf = CFrame.lookAt(V3(mid.X, 0, mid.Z), V3(b.X, 0, b.Z))
+		mk("Path", V3(pw, 0.4, len + pw), C(160, 120, 76), cf, { Material = MAT.Ground, Collide = true, Query = true })
+		local n = math.floor(len / 4)
+		for k = 1, n do
+			local side = (k % 2 == 0) and 1 or -1
+			local off = side * (pw / 2 + rng:NextNumber(0.1, 0.9))
+			local pos = cf * V3(off, 0.1, rng:NextNumber(-len / 2, len / 2))
+			local d = rng:NextNumber(0.8, 1.7)
+			Build.Blob(mk, "Pebble", V3(d, d * 0.6, d), C(rng:NextInteger(120, 150), rng:NextInteger(112, 135), rng:NextInteger(95, 115)),
+				CF(pos), { Material = MAT.Slate, Shadow = false })
+		end
+	end
+end
+
+-- ===== Cầu gỗ bắc qua sông =========================================
+local function buildBridge(mk)
+	local z = MapData.BridgeZ
+	local x0, x1 = MapData.BridgeX0, MapData.BridgeX1
+	local len = x1 - x0
+	local WOOD, DWOOD = C(152, 102, 60), C(104, 70, 42)
+	local n = math.floor(len / 2.2)
+	for i = 0, n - 1 do
+		local px = x0 + (i + 0.5) * len / n
+		mk("Plank", V3(len / n - 0.12, 0.5, MapData.PathWidth + 2), (i % 2 == 0) and WOOD or DWOOD, CF(px, 0, z),
+			{ Material = MAT.WoodPlanks, Collide = true, Query = true })
+	end
+	for _, sz in ipairs({ -1, 1 }) do
+		local zz = z + sz * 5.4
+		mk("Stringer", V3(len, 0.8, 0.9), DWOOD, CF((x0 + x1) / 2, -0.7, zz), { Material = MAT.Wood })
+		mk("RailTop", V3(len, 0.45, 0.5), WOOD, CF((x0 + x1) / 2, 2.8, zz), { Material = MAT.Wood })
+		mk("RailMid", V3(len, 0.35, 0.4), WOOD, CF((x0 + x1) / 2, 1.6, zz), { Material = MAT.Wood })
+		local px = x0
+		while px <= x1 + 0.01 do
+			mk("Post", V3(0.6, 3.2, 0.6), DWOOD, CF(px, 1.5, zz), { Material = MAT.Wood, Collide = true })
+			px += 4
+		end
+		for _, ex in ipairs({ x0, x1 }) do
+			local lan = Build.Blob(mk, "Lantern", V3(1.2, 1.5, 1.2), C(255, 60, 40), CF(ex, 4.1, zz), { Material = MAT.Neon })
+			local l = Instance.new("PointLight")
+			l.Color = C(255, 140, 70)
+			l.Range = 16
+			l.Brightness = 1.2
+			l.Parent = lan
+		end
+	end
+	local px = x0 + 4
+	while px < x1 do
+		for _, sz in ipairs({ -1, 1 }) do
+			mk("Pile", V3(8.6, 1.2, 1.2), DWOOD, CF(px, -4.7, z + sz * 5.4) * VERT, { Shape = CYL, Material = MAT.Wood })
+		end
+		px += 8
+	end
+end
+
+-- ===== Hang của kẻ thù =============================================
+local function buildCave(mk, rng, parent)
+	local cp = MapData.CavePos
+	local cols = { C(92, 90, 98), C(110, 102, 94), C(78, 76, 86) }
+	local function rock(dx, dy, dz, d)
+		mk("CaveRock", V3(d, d, d), cols[rng:NextInteger(1, 3)], CF(cp.X + dx, dy, cp.Z + dz),
+			{ Shape = BALL, Material = MAT.Slate, Collide = true, Query = true })
+	end
+	local rocks = {
+		{ 4, 6, -14, 18 }, { 6, 3, -12, 11 }, { -2, 12, -15, 14 },
+		{ 4, 6, 14, 18 }, { 6, 3, 12, 11 }, { -2, 12, 15, 14 },
+		{ 2, 22, 0, 24 }, { 6, 16, -5, 12 }, { 6, 16, 5, 12 }, { -6, 26, 0, 22 },
+		{ -22, 10, 0, 38 }, { -16, 8, -24, 28 }, { -16, 8, 24, 28 }, { -20, 26, -8, 34 }, { -28, 16, 0, 30 },
+		{ -12, 18, -28, 20 }, { -12, 18, 28, 20 },
+	}
+	for _, r in ipairs(rocks) do
+		rock(r[1], r[2], r[3], r[4])
+	end
+	-- lòng hang tối + ánh đỏ
+	mk("CaveDark", V3(1, 13, 10.5), C(8, 4, 6), CF(cp.X - 2, 6.5, cp.Z), { Material = MAT.Slate })
+	local glow = mk("CaveGlow", V3(1, 1, 1), RED, CF(cp.X + 2, 5, cp.Z), { Transparency = 1, Shadow = false })
+	local l = Instance.new("PointLight")
+	l.Color = C(255, 60, 30)
+	l.Range = 30
+	l.Brightness = 2.5
+	l.Parent = glow
+	local smoke = mk("CaveSmoke", V3(6, 1, 6), RED, CF(cp.X + 1, 11, cp.Z), { Transparency = 1, Shadow = false })
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	pe.Color = ColorSequence.new(C(40, 20, 20), C(90, 60, 60))
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3), NumberSequenceKeypoint.new(1, 9) })
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
+	pe.Lifetime = NumberRange.new(3, 5)
+	pe.Speed = NumberRange.new(3, 6)
+	pe.Rate = 6
+	pe.Parent = smoke
+	-- răng hang
+	for i = -2, 2 do
+		Build.Blob(mk, "Stalactite", V3(1.1, 3.4, 1.1), C(80, 76, 84), CF(cp.X + 3, 11.5, cp.Z + i * 2), { Material = MAT.Slate })
+	end
+	-- đuốc + cờ hổ
+	for _, sz in ipairs({ -1, 1 }) do
+		local z = cp.Z + sz * 10
+		mk("TorchPole", V3(0.5, 7, 0.5), C(100, 66, 40), CF(cp.X + 9, 3.5, z), { Material = MAT.Wood })
+		local head = mk("TorchHead", V3(1.2, 1.2, 1.2), C(255, 150, 40), CF(cp.X + 9, 7.4, z), { Shape = BALL, Material = MAT.Neon })
+		local fire = Instance.new("Fire")
+		fire.Size = 6
+		fire.Heat = 8
+		fire.Color = C(255, 140, 30)
+		fire.SecondaryColor = C(255, 60, 20)
+		fire.Parent = head
+		local tl = Instance.new("PointLight")
+		tl.Color = C(255, 150, 60)
+		tl.Range = 24
+		tl.Brightness = 1.5
+		tl.Parent = head
+		local fz = cp.Z + sz * 17
+		mk("FlagPole", V3(0.5, 15, 0.5), C(90, 60, 38), CF(cp.X + 9, 7.5, fz), { Material = MAT.Wood })
+		mk("TigerFlag", V3(0.3, 8, 3.6), C(232, 122, 20), CF(cp.X + 9, 10.5, fz - sz * 2), {})
+		for k = 0, 2 do
+			mk("TigerStripe", V3(0.34, 0.55, 3.6), C(20, 16, 16), CF(cp.X + 9, 13 - k * 2.2, fz - sz * 2), {})
+		end
+	end
+	sign(parent, V3(cp.X + 6, 38, cp.Z), "HANG KẺ THÙ", C(255, 90, 70), UDim2.fromOffset(300, 64))
+end
+
+-- ===== Cổng làng + cờ Việt Nam (tháp phải bảo vệ) =================
+local function buildGate(mk, parent)
+	local gp = MapData.GatePos
+	local BRICK, PLASTER, TILE = C(150, 76, 58), C(228, 212, 182), C(146, 48, 38)
+	local WOOD, DWOOD = C(150, 100, 58), C(96, 62, 36)
+	for _, sz in ipairs({ -1, 1 }) do
+		local z = gp.Z + sz * 8
+		mk("PillarBase", V3(6.6, 2.2, 6.6), C(120, 118, 112), CF(gp.X, 1.1, z), { Material = MAT.Cobblestone, Collide = true, Query = true })
+		mk("Pillar", V3(5, 14, 5), BRICK, CF(gp.X, 9.2, z), { Material = MAT.Brick, Collide = true, Query = true })
+		mk("PillarBand", V3(5.3, 0.6, 5.3), C(200, 30, 30), CF(gp.X, 12.5, z))
+		mk("PillarCap", V3(6.2, 1.2, 6.2), PLASTER, CF(gp.X, 16.5, z), { Collide = true })
+		-- tường làng hai bên
+		mk("Wall", V3(3.5, 7, 22), PLASTER, CF(gp.X, 3.5, gp.Z + sz * 22), { Material = MAT.Brick, Collide = true, Query = true })
+		mk("WallCap", V3(4.4, 0.9, 22.6), TILE, CF(gp.X, 7.4, gp.Z + sz * 22), { Material = MAT.Slate })
+	end
+	mk("Beam", V3(6, 1.6, 22), DWOOD, CF(gp.X, 18, gp.Z), { Material = MAT.Wood })
+	mk("Roof1", V3(10, 0.7, 26), TILE, CF(gp.X, 19.3, gp.Z), { Material = MAT.Slate })
+	mk("Roof2", V3(8, 0.7, 23), TILE, CF(gp.X, 20.1, gp.Z), { Material = MAT.Slate })
+	mk("Roof3", V3(6, 0.7, 20), TILE, CF(gp.X, 20.9, gp.Z), { Material = MAT.Slate })
+	mk("Ridge", V3(2.4, 0.9, 18), GOLD, CF(gp.X, 21.7, gp.Z), { Reflectance = 0.15 })
+	for _, sz in ipairs({ -1, 1 }) do
+		Build.Blob(mk, "RoofTip", V3(1.4, 1.4, 2.6), GOLD, CF(gp.X, 20, gp.Z + sz * 13.2), { Material = MAT.Neon })
+		local lan = Build.Blob(mk, "Lantern", V3(1.8, 2.4, 1.8), C(255, 50, 36), CF(gp.X - 3.2, 14.6, gp.Z + sz * 3.4), { Material = MAT.Neon })
+		local l = Instance.new("PointLight")
+		l.Color = C(255, 120, 60)
+		l.Range = 22
+		l.Brightness = 1.6
+		l.Parent = lan
+	end
+	-- bảng hiệu treo giữa cổng
+	mk("Board", V3(0.8, 3.4, 11), C(176, 20, 24), CF(gp.X - 0.4, 15.0, gp.Z), {})
+	mk("BoardFrame", V3(0.9, 0.3, 11.4), GOLD, CF(gp.X - 0.4, 16.8, gp.Z), {})
+	mk("BoardFrame", V3(0.9, 0.3, 11.4), GOLD, CF(gp.X - 0.4, 13.2, gp.Z), {})
+	sign(parent, V3(gp.X - 3, 15.2, gp.Z), "CỔNG LÀNG", GOLD, UDim2.fromOffset(280, 56))
+	local hpLabel = sign(parent, V3(gp.X - 3, 24.5, gp.Z), "❤ 25 / 25", C(255, 255, 255), UDim2.fromOffset(240, 50))
+
+	-- cột cờ + lá cờ đỏ sao vàng
+	mk("FlagPole", V3(30, 0.7, 0.7), C(235, 235, 235), CF(gp.X, 37, gp.Z) * VERT, { Shape = CYL, Reflectance = 0.2 })
+	mk("FlagFinial", V3(1.5, 1.5, 1.5), GOLD, CF(gp.X, 52.4, gp.Z), { Shape = BALL, Material = MAT.Neon })
+	local fy, fz = 47.2, gp.Z + 7.2
+	mk("Flag", V3(0.3, 9, 13.5), RED, CF(gp.X, fy, fz), {})
+	local scf = CFrame.lookAt(V3(gp.X, fy - 0.2, fz), V3(gp.X - 1, fy - 0.2, fz))
+	Build.Star(mk, scf, 2.7, 0.4, C(255, 222, 0), { Material = MAT.Neon })
+	local fl = Instance.new("PointLight")
+	fl.Color = C(255, 80, 60)
+	fl.Range = 40
+	fl.Brightness = 1.2
+	local lightPart = mk("FlagLight", V3(1, 1, 1), RED, CF(gp.X - 6, fy, fz), { Transparency = 1, Shadow = false })
+	fl.Parent = lightPart
+	return hpLabel
+end
+
+-- ===== Nhà sàn gỗ nhỏ ==============================================
+local function buildHouse(parent)
+	local model, mk = Build.NewModel("NhaSan")
+	local WOOD, DWOOD, THATCH, DTHATCH = C(150, 100, 58), C(104, 68, 40), C(208, 178, 98), C(170, 138, 70)
+	for _, px in ipairs({ -7, 0, 7 }) do
+		for _, pz in ipairs({ -5, 5 }) do
+			mk("Stilt", V3(5, 1.4, 1.4), DWOOD, CF(px, 2.5, pz) * VERT, { Shape = CYL, Material = MAT.Wood, Collide = true })
+		end
+	end
+	mk("Floor", V3(17, 0.8, 13), WOOD, CF(0, 5.4, 0), { Material = MAT.WoodPlanks, Collide = true, Query = true })
+	local wallMat = { Material = MAT.Wood, Collide = true, Query = true }
+	mk("WallBack", V3(17, 7, 0.6), WOOD, CF(0, 9.3, 6.2), wallMat)
+	mk("WallL", V3(0.6, 7, 13), WOOD, CF(-8.2, 9.3, 0), wallMat)
+	mk("WallR", V3(0.6, 7, 13), WOOD, CF(8.2, 9.3, 0), wallMat)
+	mk("WallFL", V3(5.5, 7, 0.6), WOOD, CF(-5.75, 9.3, -6.2), wallMat)
+	mk("WallFR", V3(5.5, 7, 0.6), WOOD, CF(5.75, 9.3, -6.2), wallMat)
+	mk("Lintel", V3(6, 2.2, 0.6), DWOOD, CF(0, 11.7, -6.2), wallMat)
+	for i = 0, 2 do
+		mk("Plank", V3(17.2, 0.25, 0.7), DWOOD, CF(0, 6.9 + i * 2.2, 6.25), {})
+	end
+	mk("RoofFront", V3(20, 0.7, 9.6), THATCH, CF(0, 14.75, -4.24) * ANG(rad(-28), 0, 0), { Material = MAT.Fabric })
+	mk("RoofBack", V3(20, 0.7, 9.6), THATCH, CF(0, 14.75, 4.24) * ANG(rad(28), 0, 0), { Material = MAT.Fabric })
+	mk("Ridge", V3(20.4, 0.8, 1.0), DTHATCH, CF(0, 17.1, 0), { Material = MAT.Fabric })
+	for _, sx in ipairs({ -1, 1 }) do
+		for k = 0, 3 do
+			mk("Gable", V3(0.6, 1.05, 11.5 - k * 3.0), WOOD, CF(sx * 8.2, 13.3 + k * 1.05, 0), { Material = MAT.Wood })
+		end
+	end
+	for k = 1, 4 do
+		mk("Step", V3(5, 0.6, 1.3), DWOOD, CF(0, 5.8 - 1.45 * k - 0.3, -6.9 - 1.3 * (k - 1)), { Material = MAT.Wood, Collide = true, Query = true })
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		local lan = Build.Blob(mk, "Lantern", V3(1.3, 1.7, 1.3), C(255, 60, 40), CF(sx * 5.2, 11.2, -7.4), { Material = MAT.Neon })
+		local l = Instance.new("PointLight")
+		l.Color = C(255, 140, 70)
+		l.Range = 18
+		l.Brightness = 1.3
+		l.Parent = lan
+	end
+	local inner = mk("InnerLight", V3(1, 1, 1), WOOD, CF(0, 9, 0), { Transparency = 1, Shadow = false })
+	local il = Instance.new("PointLight")
+	il.Color = C(255, 190, 110)
+	il.Range = 22
+	il.Brightness = 1.4
+	il.Parent = inner
+	-- chum, giỏ lúa trước nhà
+	Build.Blob(mk, "Jar", V3(2.2, 2.8, 2.2), C(150, 82, 52), CF(6.5, 1.4, -9), { Material = MAT.Slate, Collide = true })
+	Build.Blob(mk, "Basket", V3(3, 1.6, 3), C(196, 160, 80), CF(-6.5, 0.8, -9), { Material = MAT.Fabric, Collide = true })
+	model:PivotTo(CFrame.lookAt(MapData.HousePos, V3(0, 0, 0)))
+	model.Parent = parent
+	return model
+end
+
+-- ===== Cây cối =====================================================
+local function leafColor(rng)
+	return C(rng:NextInteger(50, 90), rng:NextInteger(120, 165), rng:NextInteger(40, 70))
+end
+
+local function roundTree(mk, rng, x, y, z, s)
+	mk("Trunk", V3(0.9 * s, 6 * s, 0.9 * s), C(104, 72, 46), CF(x, y + 3 * s, z), { Material = MAT.Wood, Collide = true })
+	mk("Leaf", V3(6 * s, 6 * s, 6 * s), leafColor(rng), CF(x, y + 7.6 * s, z), { Shape = BALL, Shadow = false })
+	mk("Leaf", V3(4.6 * s, 4.6 * s, 4.6 * s), leafColor(rng), CF(x + 1.8 * s, y + 6.2 * s, z + 0.8 * s), { Shape = BALL, Shadow = false })
+	mk("Leaf", V3(4 * s, 4 * s, 4 * s), leafColor(rng), CF(x - 1.6 * s, y + 6.6 * s, z - 1.2 * s), { Shape = BALL, Shadow = false })
+end
+
+local function bananaTree(mk, rng, x, y, z, s)
+	mk("Trunk", V3(0.8 * s, 4.2 * s, 0.8 * s), C(150, 170, 90), CF(x, y + 2.1 * s, z), { Material = MAT.Wood })
+	for i = 0, 5 do
+		local yaw = rad(i * 60 + rng:NextNumber(-12, 12))
+		local cf = CF(x, y + 4.2 * s, z) * ANG(0, yaw, 0) * CF(0, 0.3 * s, -2.7 * s) * ANG(rad(18), 0, 0)
+		Build.Blob(mk, "Frond", V3(1.7 * s, 0.14 * s, 5.8 * s), C(84, 168, 62), cf, { Shadow = false })
+	end
+end
+
+local function palmTree(mk, rng, x, y, z, s)
+	mk("Trunk", V3(0.9 * s, 11 * s, 0.9 * s), C(140, 108, 76), CF(x, y + 5.5 * s, z), { Material = MAT.Wood, Collide = true })
+	for i = 0, 6 do
+		local yaw = rad(i * 51 + rng:NextNumber(-10, 10))
+		local cf = CF(x, y + 11 * s, z) * ANG(0, yaw, 0) * CF(0, 0.2 * s, -3.1 * s) * ANG(rad(-22), 0, 0)
+		Build.Blob(mk, "Frond", V3(0.9 * s, 0.12 * s, 6.4 * s), C(64, 150, 54), cf, { Shadow = false })
+	end
+	for i = 0, 2 do
+		local a = rad(i * 120)
+		mk("Coconut", V3(0.9 * s, 0.9 * s, 0.9 * s), C(96, 70, 40), CF(x + cos(a) * 0.7 * s, y + 10.5 * s, z + sin(a) * 0.7 * s),
+			{ Shape = BALL, Shadow = false })
+	end
+end
+
+local function bambooClump(mk, rng, x, y, z, s)
+	for _ = 1, rng:NextInteger(5, 8) do
+		local ox, oz = rng:NextNumber(-1.8, 1.8) * s, rng:NextNumber(-1.8, 1.8) * s
+		local h = rng:NextNumber(14, 24) * s
+		local tilt = ANG(rad(rng:NextNumber(-6, 6)), 0, rad(rng:NextNumber(-6, 6)))
+		local base = CF(x + ox, y + h / 2, z + oz) * tilt
+		mk("Bamboo", V3(0.5, h, 0.5), C(rng:NextInteger(120, 150), rng:NextInteger(165, 190), rng:NextInteger(60, 90)), base, {})
+		for k = 0, 1 do
+			local lf = base * CF(0, h / 2 - 0.5 - k * 1.6, 0) * ANG(0, rad(rng:NextNumber(0, 180)), rad(28)) * CF(1.2, 0, 0)
+			Build.Blob(mk, "BambooLeaf", V3(2.6, 0.15, 0.8), C(96, 170, 60), lf, { Shadow = false })
+		end
+	end
+end
+
+local function randomTree(mk, rng, x, y, z, bambooBias)
+	local r = rng:NextInteger(1, 10)
+	local s = rng:NextNumber(0.85, 1.5)
+	if bambooBias and r <= 4 then
+		bambooClump(mk, rng, x, y, z, 1)
+	elseif r <= 5 then
+		roundTree(mk, rng, x, y, z, s)
+	elseif r <= 7 then
+		bananaTree(mk, rng, x, y, z, s)
+	elseif r == 8 then
+		palmTree(mk, rng, x, y, z, s)
+	else
+		bambooClump(mk, rng, x, y, z, 1)
+	end
+end
+
+local function treeAllowed(x, z)
+	if MapData.DistToPath(x, z) < 14 then
+		return false
+	end
+	if math.abs(x - MapData.RiverX(z)) < MapData.RiverHalfWidth + 9 then
+		return false
+	end
+	for _, zn in ipairs(MapData.Zones) do
+		local dx, dz = x - zn.X, z - zn.Z
+		if dx * dx + dz * dz < (zn.R + 3) * (zn.R + 3) then
+			return false
+		end
+	end
+	return true
+end
+
+local function buildTrees(mk, rng)
+	-- dải rừng sát chân núi
+	local placed = 0
+	for _ = 1, 700 do
+		local x, z = rng:NextNumber(-H + 3, H - 3), rng:NextNumber(-H + 3, H - 3)
+		if (math.abs(x) > 100 or math.abs(z) > 100) and treeAllowed(x, z) then
+			randomTree(mk, rng, x, 0, z, false)
+			placed += 1
+			if placed >= 200 then
+				break
+			end
+		end
+	end
+	task.wait()
+	-- các khóm rừng trong bản đồ
+	for _, g in ipairs(MapData.Groves) do
+		for _ = 1, 20 do
+			local a, r = rng:NextNumber(0, math.pi * 2), math.sqrt(rng:NextNumber(0, 1)) * g.R
+			randomTree(mk, rng, g.X + cos(a) * r, 0, g.Z + sin(a) * r, true)
+		end
+	end
+	task.wait()
+	-- cây trên sườn núi
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { workspace.Terrain }
+	local cp, gp = MapData.CavePos, MapData.GatePos
+	for _ = 1, 260 do
+		local x, z = rng:NextNumber(-H - 90, H + 90), rng:NextNumber(-H - 90, H + 90)
+		if (math.abs(x) > H + 3 or math.abs(z) > H + 3)
+			and (x - cp.X) ^ 2 + (z - cp.Z) ^ 2 > 45 * 45 and (x - gp.X) ^ 2 + (z - gp.Z) ^ 2 > 30 * 30 then
+			local res = workspace:Raycast(V3(x, 160, z), V3(0, -320, 0), params)
+			if res and res.Material ~= MAT.Water and res.Normal.Y > 0.6 and res.Position.Y > -1 and res.Position.Y < 75 then
+				randomTree(mk, rng, res.Position.X, res.Position.Y - 0.4, res.Position.Z, rng:NextInteger(1, 3) == 1)
+			end
+		end
+	end
+end
+
+-- ===== Trang trí sông: lá sen, hoa sen, đá bờ ======================
+local function buildRiverDecor(mk, rng)
+	for i = 1, 30 do
+		local z = rng:NextNumber(-H + 5, H - 5)
+		if math.abs(z - MapData.BridgeZ) > 9 then
+			local x = MapData.RiverX(z) + rng:NextNumber(-8, 8)
+			mk("LilyPad", V3(0.15, 3, 3), C(66, 150, 70), CF(x, -1.85, z) * VERT, { Shape = CYL, Shadow = false })
+			if i % 3 == 0 then
+				for k = 0, 4 do
+					local a = k / 5 * math.pi * 2
+					Build.Blob(mk, "LotusPetal", V3(0.7, 1.4, 0.7), C(255, 140, 180),
+						CF(x + cos(a) * 0.5, -1.3, z + sin(a) * 0.5) * ANG(sin(a) * 0.5, 0, -cos(a) * 0.5), { Shadow = false })
+				end
+				mk("LotusCore", V3(0.5, 0.5, 0.5), GOLD, CF(x, -1.4, z), { Shape = BALL, Material = MAT.Neon, Shadow = false })
+			end
+		end
+	end
+	for _ = 1, 36 do
+		local z = rng:NextNumber(-H + 5, H - 5)
+		local sg = (rng:NextInteger(1, 2) == 1) and -1 or 1
+		local x = MapData.RiverX(z) + sg * (MapData.RiverHalfWidth + rng:NextNumber(2, 6))
+		if math.abs(z - MapData.BridgeZ) > 9 and MapData.DistToPath(x, z) > 8 then
+			local d = rng:NextNumber(1.5, 4)
+			Build.Blob(mk, "Boulder", V3(d * 1.2, d, d), C(rng:NextInteger(95, 125), rng:NextInteger(92, 118), rng:NextInteger(85, 108)),
+				CF(x, d * 0.3, z) * ANG(0, rng:NextNumber(0, 3), 0), { Material = MAT.Slate, Collide = true })
+		end
+	end
+end
+
+-- ===== Tường vô hình giữ người chơi trong bản đồ ===================
+local function buildWalls(mk)
+	local function wall(cx, cz, sx, sz)
+		mk("InvisibleWall", V3(sx, 140, sz), C(255, 255, 255), CF(cx, 60, cz), { Collide = true, Transparency = 1, Shadow = false })
+	end
+	wall(0, -H, 2 * H + 8, 4)
+	wall(0, H, 2 * H + 8, 4)
+	wall(-H, 0, 4, 2 * H + 8)
+	wall(H, 0, 4, 2 * H + 8)
+end
+
+local function buildSpawn(parent)
+	local sp = Instance.new("SpawnLocation")
+	sp.Name = "VTDSpawn"
+	sp.Size = V3(8, 1, 8)
+	sp.Anchored = true
+	sp.CanCollide = false
+	sp.Transparency = 1
+	sp.Neutral = true
+	sp.Duration = 0
+	sp.TopSurface = Enum.SurfaceType.Smooth
+	sp.BottomSurface = Enum.SurfaceType.Smooth
+	sp.Position = V3(MapData.SpawnPoint.X, 0.5, MapData.SpawnPoint.Z)
+	sp.Parent = parent
+end
+
+-- ===== Dựng toàn bộ ================================================
+-- trả về { GateLabel = TextLabel hiển thị máu cổng }
+function MapBuilder.Build()
+	local rng = Random.new(2024)
+	local old = workspace:FindFirstChild("Map")
+	if old then
+		old:Destroy()
+	end
+	for _, n in ipairs({ "CrateStand" }) do
+		local o = workspace:FindFirstChild(n)
+		if o then
+			o:Destroy()
+		end
+	end
+	setupLighting()
+	buildTerrain(rng)
+	task.wait(0.1)
+
+	local map = Instance.new("Folder")
+	map.Name = "Map"
+	map.Parent = workspace
+	local mk = Build.Maker(map)
+	local treeFolder = Instance.new("Folder")
+	treeFolder.Name = "Trees"
+	treeFolder.Parent = map
+	local tmk = Build.Maker(treeFolder)
+
+	buildPath(mk, rng)
+	buildBridge(mk)
+	task.wait()
+	buildCave(mk, rng, map)
+	local gateLabel = buildGate(mk, map)
+	buildHouse(map)
+	task.wait()
+	buildTrees(tmk, rng)
+	task.wait()
+	buildRiverDecor(mk, rng)
+	buildWalls(mk)
+	buildSpawn(map)
+
+	local stand = CrateBuilder.BuildStand()
+	local sp = MapData.StandPos
+	stand:PivotTo(CFrame.lookAt(V3(sp.X, 0, sp.Z), V3(MapData.SpawnPoint.X, 0, MapData.SpawnPoint.Z)))
+	stand.Parent = workspace
+
+	workspace:SetAttribute("MapReady", true)
+	return { GateLabel = gateLabel }
+end
+
+return MapBuilder
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX10">
+<Properties>
+<string name="Name">Data</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | Data (server): gems + bộ sưu tập unit, lưu bằng DataStore (có dự phòng bộ nhớ)
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("VTD"):WaitForChild("Config"))
+
+local Data = {}
+
+local store
+pcall(function()
+	store = DataStoreService:GetDataStore("VTD_Profile_v1")
+end)
+
+local cache = {} -- [userId] = { Gems, Units = { [id] = stars } }
+local dirty = {}
+local warned = false
+
+local function default()
+	return { Gems = Config.StartingGems, Units = { DanViet = 0 } }
+end
+
+local function key(player)
+	return "U_" .. player.UserId
+end
+
+-- ghi dữ liệu ra Attributes để client đọc
+function Data.Apply(player)
+	local p = cache[player.UserId]
+	if not p then
+		return
+	end
+	player:SetAttribute("Gems", p.Gems)
+	for id in pairs(Config.Units) do
+		player:SetAttribute("Stars_" .. id, p.Units[id])
+	end
+end
+
+function Data.Load(player)
+	local profile
+	if store then
+		local ok, res = pcall(function()
+			return store:GetAsync(key(player))
+		end)
+		if ok then
+			if type(res) == "table" then
+				profile = res
+			end
+		elseif not warned then
+			warned = true
+			warn("[VTD] Không đọc được DataStore (bình thường khi test trong Studio chưa bật API): " .. tostring(res))
+		end
+	end
+	profile = profile or default()
+	profile.Gems = tonumber(profile.Gems) or Config.StartingGems
+	profile.Units = type(profile.Units) == "table" and profile.Units or {}
+	if profile.Units.DanViet == nil then
+		profile.Units.DanViet = 0
+	end
+	cache[player.UserId] = profile
+	Data.Apply(player)
+	return profile
+end
+
+function Data.Get(player)
+	return cache[player.UserId]
+end
+
+function Data.Gems(player)
+	local p = cache[player.UserId]
+	return p and p.Gems or 0
+end
+
+function Data.AddGems(player, n)
+	local p = cache[player.UserId]
+	if not p then
+		return
+	end
+	p.Gems = math.max(0, p.Gems + n)
+	dirty[player.UserId] = true
+	player:SetAttribute("Gems", p.Gems)
+end
+
+-- thêm unit: trả về (isNew, stars, maxed)
+function Data.GrantUnit(player, id)
+	local p = cache[player.UserId]
+	if not p then
+		return false, 0, false
+	end
+	local cur = p.Units[id]
+	local isNew, maxed = false, false
+	if cur == nil then
+		p.Units[id] = 0
+		isNew = true
+	elseif cur < Config.MaxStars then
+		p.Units[id] = cur + 1
+	else
+		maxed = true
+	end
+	dirty[player.UserId] = true
+	player:SetAttribute("Stars_" .. id, p.Units[id])
+	return isNew, p.Units[id], maxed
+end
+
+function Data.Save(player)
+	local p = cache[player.UserId]
+	if not p or not store then
+		return
+	end
+	local ok, err = pcall(function()
+		store:SetAsync(key(player), p)
+	end)
+	if ok then
+		dirty[player.UserId] = nil
+	elseif not warned then
+		warned = true
+		warn("[VTD] Không lưu được DataStore: " .. tostring(err))
+	end
+end
+
+function Data.Release(player)
+	Data.Save(player)
+	cache[player.UserId] = nil
+	dirty[player.UserId] = nil
+end
+
+function Data.SaveAll()
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if dirty[plr.UserId] then
+			Data.Save(plr)
+		end
+	end
+end
+
+-- tự lưu mỗi 60 giây
+task.spawn(function()
+	while true do
+		task.wait(60)
+		Data.SaveAll()
+	end
+end)
+
+return Data
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX11">
+<Properties>
+<string name="Name">Game</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | Game (server): wave, kẻ thù, unit, chiến đấu, mở crate
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("VTD")
+local Config = require(Shared:WaitForChild("Config"))
+local MapData = require(Shared:WaitForChild("MapData"))
+local Rigs = require(Shared:WaitForChild("Rigs"))
+
+local Game = {}
+
+local V3 = Vector3.new
+local PATH_LEN = MapData.PathLength
+local GROUND_Y = MapData.GroundY
+local BAR_HEIGHT = { Soldier = 7.8, Gangster = 8.4, DanTo = 9.6 }
+
+local remotes, Data, gateLabel
+local enemiesFolder, unitsFolder
+local enemies = {}
+local units = {} -- [model] = u
+local hats = {}
+local clouds = {}
+local phase = "Lobby"
+local wave = 0
+local baseHp = Config.BaseHealth
+local aliveCount = 0
+local toSpawn = 0
+local startRequested = false
+local skipRequested = false
+local matchRunning = false
+local opening = {}
+local rng = Random.new()
+
+local function now()
+	return workspace:GetServerTimeNow()
+end
+local function fx(...)
+	remotes.Fx:FireAllClients(...)
+end
+local function notify(text, kind, player)
+	if player then
+		remotes.Notify:FireClient(player, text, kind)
+	else
+		remotes.Notify:FireAllClients(text, kind)
+	end
+end
+
+-- ===== Trạng thái công khai (Attributes trên workspace) ============
+local function setPhase(p, endTime)
+	phase = p
+	workspace:SetAttribute("Phase", p)
+	workspace:SetAttribute("PhaseEnd", endTime or 0)
+end
+local function publishWave()
+	workspace:SetAttribute("Wave", wave)
+end
+local function publishBase()
+	workspace:SetAttribute("BaseHp", baseHp)
+	if gateLabel then
+		gateLabel.Text = string.format("❤ %d / %d", math.max(0, baseHp), Config.BaseHealth)
+	end
+end
+local function publishEnemies()
+	workspace:SetAttribute("EnemiesLeft", aliveCount + toSpawn)
+end
+
+local function getCash(p)
+	return p:GetAttribute("Cash") or 0
+end
+local function addCash(p, n)
+	p:SetAttribute("Cash", math.max(0, math.floor(getCash(p) + n)))
+end
+
+-- ===== Kẻ thù ======================================================
+local killEnemy
+
+local function publishMv(e)
+	e.speed = e.speed or 0
+	e.model:SetAttribute("Mv", string.format("%.3f|%.3f|%.4f", e.s, e.speed, now()))
+end
+
+local function makeBar(e)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "Bar"
+	bb.Size = UDim2.new(5, 0, 0.7, 0)
+	bb.StudsOffset = V3(0, BAR_HEIGHT[e.id] or 8, 0)
+	bb.AlwaysOnTop = false
+	bb.MaxDistance = 220
+	bb.LightInfluence = 0
+	bb.Adornee = e.root
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.fromRGB(28, 20, 20)
+	bg.BorderSizePixel = 0
+	bg.Parent = bb
+	local cr = Instance.new("UICorner")
+	cr.CornerRadius = UDim.new(0.5, 0)
+	cr.Parent = bg
+	local sk = Instance.new("UIStroke")
+	sk.Thickness = 1.5
+	sk.Color = Color3.fromRGB(0, 0, 0)
+	sk.Parent = bg
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = Color3.fromRGB(80, 220, 80)
+	fill.BorderSizePixel = 0
+	fill.Parent = bg
+	local cr2 = Instance.new("UICorner")
+	cr2.CornerRadius = UDim.new(0.5, 0)
+	cr2.Parent = fill
+	bb.Parent = e.model
+	e.bar = bb
+	e.fill = fill
+end
+
+local function setPoison(e, on)
+	if not e.poisonPE then
+		local att = Instance.new("Attachment")
+		att.Position = V3(0, 4, 0)
+		att.Parent = e.root
+		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		pe.Color = ColorSequence.new(Color3.fromRGB(160, 215, 90), Color3.fromRGB(110, 150, 80))
+		pe.LightEmission = 0.2
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(1, 3.5) })
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 1) })
+		pe.Lifetime = NumberRange.new(0.9, 1.5)
+		pe.Speed = NumberRange.new(2, 4)
+		pe.Rate = 14
+		pe.Enabled = false
+		pe.Parent = att
+		e.poisonPE = pe
+		local hl = Instance.new("Highlight")
+		hl.FillColor = Color3.fromRGB(120, 220, 90)
+		hl.FillTransparency = 0.75
+		hl.OutlineTransparency = 1
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
+		hl.Enabled = false
+		hl.Adornee = e.model
+		hl.Parent = e.model
+		e.poisonHL = hl
+	end
+	e.poisonPE.Enabled = on
+	e.poisonHL.Enabled = on
+end
+
+local function spawnEnemy(id, w)
+	local def = Config.Enemies[id]
+	local model = Rigs.Build(id)
+	local hp = def.HP * Config.HpMul(w)
+	local p0, d0 = MapData.PathAt(0)
+	local e = {
+		id = id, def = def, model = model, root = model.PrimaryPart, hp = hp, maxHp = hp,
+		s = 0, speed = def.Speed, slowMul = 1, slowUntil = 0, poisonUntil = 0, poisonDps = 0,
+		alive = true, pos = p0, nextAbility = os.clock() + 1.5 + rng:NextNumber(0, 1),
+	}
+	model.Name = def.Name
+	model:PivotTo(CFrame.lookAt(V3(p0.X, GROUND_Y, p0.Z), V3(p0.X + d0.X, GROUND_Y, p0.Z + d0.Z)))
+	publishMv(e)
+	e.pubSpeed = e.speed
+	makeBar(e)
+	model.Parent = enemiesFolder
+	table.insert(enemies, e)
+	aliveCount += 1
+	publishEnemies()
+end
+
+local function damageEnemy(e, amount, owner)
+	if not e.alive or amount <= 0 then
+		return
+	end
+	e.hp -= amount
+	if owner then
+		e.lastHit = owner
+	end
+	e.dirty = true
+	if e.hp <= 0 then
+		killEnemy(e)
+	end
+end
+
+function killEnemy(e)
+	if not e.alive then
+		return
+	end
+	e.alive = false
+	aliveCount -= 1
+	publishEnemies()
+	local owner = e.lastHit
+	if owner and owner.Parent then
+		addCash(owner, e.def.Reward)
+		remotes.Fx:FireClient(owner, "Cash", e.def.Reward, e.pos + V3(0, 6, 0))
+		local ls = owner:FindFirstChild("leaderstats")
+		if ls and ls:FindFirstChild("Kills") then
+			ls.Kills.Value += 1
+		end
+	end
+	e.speed = 0
+	publishMv(e)
+	e.model:SetAttribute("Dead", true)
+	if e.bar then
+		e.bar:Destroy()
+	end
+	if e.poisonPE then
+		e.poisonPE.Enabled = false
+		e.poisonHL.Enabled = false
+	end
+	local model = e.model
+	task.delay(0.9, function()
+		if model then
+			model:Destroy()
+		end
+	end)
+end
+
+local function leakEnemy(e)
+	e.alive = false
+	aliveCount -= 1
+	publishEnemies()
+	baseHp -= e.def.BaseDamage
+	publishBase()
+	fx("BaseHit", math.max(0, baseHp))
+	e.model:Destroy()
+end
+
+-- ===== Unit ========================================================
+local function stunUnit(u, dur)
+	u.stunUntil = math.max(u.stunUntil, os.clock() + dur)
+	if not u.dizzy then
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "Dizzy"
+		bb.Size = UDim2.fromScale(6, 3.4)
+		bb.StudsOffset = V3(0, 10.4, 0)
+		bb.AlwaysOnTop = false
+		bb.LightInfluence = 0
+		bb.MaxDistance = 140
+		bb.Adornee = u.root
+		local t1 = Instance.new("TextLabel")
+		t1.BackgroundTransparency = 1
+		t1.Size = UDim2.fromScale(1, 0.6)
+		t1.Text = "💫"
+		t1.TextScaled = true
+		t1.Parent = bb
+		local t2 = Instance.new("TextLabel")
+		t2.BackgroundTransparency = 1
+		t2.Position = UDim2.fromScale(0, 0.6)
+		t2.Size = UDim2.fromScale(1, 0.4)
+		t2.Text = "CHOÁNG!"
+		t2.Font = Enum.Font.GothamBold
+		t2.TextScaled = true
+		t2.TextColor3 = Color3.fromRGB(255, 230, 80)
+		t2.Parent = bb
+		local st = Instance.new("UIStroke")
+		st.Thickness = 2
+		st.Parent = t2
+		bb.Parent = u.model
+		u.dizzy = bb
+	end
+end
+
+local function tryStun(e, t)
+	local def = e.def
+	local best, bd = nil, def.StunRange * def.StunRange
+	for _, u in pairs(units) do
+		if t >= u.stunUntil then
+			local dx, dz = u.pos.X - e.pos.X, u.pos.Z - e.pos.Z
+			local d = dx * dx + dz * dz
+			if d <= bd then
+				best, bd = u, d
+			end
+		end
+	end
+	if best then
+		stunUnit(best, def.StunTime)
+		fx("Slash", e.model, best.model, def.StunTime)
+		e.nextAbility = t + def.StunCooldown
+	else
+		e.nextAbility = t + 0.35
+	end
+end
+
+local function firstInRange(pos, range)
+	local best, bs = nil, -1
+	local r2 = range * range
+	for _, e in ipairs(enemies) do
+		if e.alive then
+			local dx, dz = e.pos.X - pos.X, e.pos.Z - pos.Z
+			if dx * dx + dz * dz <= r2 and e.s > bs then
+				best, bs = e, e.s
+			end
+		end
+	end
+	return best
+end
+
+local function applySlow(e, mul, dur, t)
+	if t >= e.slowUntil or mul < e.slowMul then
+		e.slowMul = mul
+	end
+	e.slowUntil = math.max(e.slowUntil, t + dur)
+end
+
+local function applyPoison(e, dps, dur, owner, t)
+	e.poisonDps = math.max(t < e.poisonUntil and e.poisonDps or 0, dps)
+	e.poisonUntil = math.max(e.poisonUntil, t + dur)
+	e.poisonOwner = owner
+end
+
+local function attack(u, e, t)
+	local st = u.stats
+	u.nextAttack = t + st.Cooldown
+	local look = V3(e.pos.X, u.pos.Y, e.pos.Z)
+	if (look - u.pos).Magnitude > 0.1 then
+		u.root.CFrame = CFrame.lookAt(u.pos, look)
+	end
+	if u.id == "DanViet" then
+		damageEnemy(e, st.Damage, u.owner)
+		fx("Throw", u.model, u.pos + V3(0, 3.8, 0), e.pos + V3(0, 3.2, 0))
+	elseif u.id == "Farmer" then
+		local flat = V3(e.pos.X - u.pos.X, 0, e.pos.Z - u.pos.Z)
+		if flat.Magnitude < 0.01 then
+			return
+		end
+		local dir = flat.Unit
+		local origin = u.pos + V3(0, 3.6, 0) + dir * 1.5
+		local t0 = now()
+		table.insert(hats, { origin = origin, dir = dir, dist = st.Range, t0 = t0, dmg = st.Damage, owner = u.owner, hit = { {}, {} } })
+		fx("Hat", u.model, t0, origin, dir, st.Range)
+	elseif u.id == "ThuocLao" then
+		local def = Config.Units.ThuocLao
+		local delay = Config.SmokeInhale + Config.SmokeFlight
+		local lead = MapData.PathAt(math.min(e.s + e.speed * delay, PATH_LEN))
+		fx("Smoke", u.model, lead, st.Radius, Config.CloudTime, now())
+		local owner = u.owner
+		task.delay(delay, function()
+			table.insert(clouds, {
+				pos = lead, radius = st.Radius, expire = os.clock() + Config.CloudTime, nextTick = 0,
+				owner = owner, slowMul = def.SlowMul, slowTime = st.SlowTime, dps = st.PoisonDps, poisonTime = def.PoisonTime,
+			})
+		end)
+	end
+end
+
+local function createUnit(player, id, pos)
+	local def = Config.Units[id]
+	local stars = player:GetAttribute("Stars_" .. id) or 0
+	local model = Rigs.Build(id)
+	local _, near = MapData.DistToPath(pos.X, pos.Z)
+	model:PivotTo(CFrame.lookAt(pos, V3(near.X, pos.Y, near.Z)))
+	model.Name = def.Name
+	model:SetAttribute("UnitId", id)
+	model:SetAttribute("OwnerId", player.UserId)
+	model:SetAttribute("OwnerName", player.DisplayName)
+	model:SetAttribute("Level", 1)
+	model:SetAttribute("Stars", stars)
+	local u = {
+		model = model, root = model.PrimaryPart, id = id, owner = player, level = 1, stars = stars,
+		pos = pos, spent = def.Cost, nextAttack = os.clock() + 0.5, stunUntil = 0,
+		stats = Config.GetStats(id, 1, stars),
+	}
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "Tag"
+	bb.Adornee = u.root
+	bb.Size = UDim2.fromScale(8, 2.2)
+	bb.StudsOffset = V3(0, 8.6, 0)
+	bb.AlwaysOnTop = false
+	bb.MaxDistance = 90
+	bb.LightInfluence = 0
+	local l1 = Instance.new("TextLabel")
+	l1.BackgroundTransparency = 1
+	l1.Size = UDim2.fromScale(1, 0.58)
+	l1.Font = Enum.Font.GothamBold
+	l1.TextScaled = true
+	l1.TextColor3 = Config.Rarity[def.Rarity]
+	l1.Text = def.Name .. "  Lv.1"
+	l1.Parent = bb
+	local s1 = Instance.new("UIStroke")
+	s1.Thickness = 2
+	s1.Parent = l1
+	local l2 = Instance.new("TextLabel")
+	l2.BackgroundTransparency = 1
+	l2.Position = UDim2.fromScale(0, 0.6)
+	l2.Size = UDim2.fromScale(1, 0.4)
+	l2.Font = Enum.Font.Gotham
+	l2.TextScaled = true
+	l2.TextColor3 = Color3.fromRGB(255, 255, 255)
+	l2.Text = player.DisplayName
+	l2.Parent = bb
+	local s2 = Instance.new("UIStroke")
+	s2.Thickness = 1.5
+	s2.Parent = l2
+	bb.Parent = model
+	u.tag = l1
+	model.Parent = unitsFolder
+	units[model] = u
+	player:SetAttribute("UnitCount", (player:GetAttribute("UnitCount") or 0) + 1)
+	return u
+end
+
+local function removeUnit(model)
+	local u = units[model]
+	if not u then
+		return
+	end
+	units[model] = nil
+	if u.owner and u.owner.Parent then
+		u.owner:SetAttribute("UnitCount", math.max(0, (u.owner:GetAttribute("UnitCount") or 1) - 1))
+	end
+	model:Destroy()
+end
+
+-- ===== Cập nhật mỗi khung hình =====================================
+local function updateEnemies(dt, t)
+	for i = #enemies, 1, -1 do
+		local e = enemies[i]
+		if not e.alive then
+			table.remove(enemies, i)
+		else
+			if e.slowUntil > 0 and t >= e.slowUntil then
+				e.slowUntil = 0
+				e.slowMul = 1
+			end
+			local poisoned = t < e.poisonUntil
+			if poisoned ~= (e.poisonOn == true) then
+				e.poisonOn = poisoned
+				setPoison(e, poisoned)
+			end
+			if poisoned then
+				damageEnemy(e, e.poisonDps * dt, e.poisonOwner)
+			end
+			if e.alive then
+				local eff = e.def.Speed * e.slowMul
+				if math.abs(eff - e.speed) > 0.01 then
+					e.speed = eff
+					publishMv(e)
+				end
+				e.s += e.speed * dt
+				e.pos = MapData.PathAt(e.s)
+				if e.s >= PATH_LEN then
+					leakEnemy(e)
+				elseif e.def.StunRange and t >= e.nextAbility then
+					tryStun(e, t)
+				end
+			end
+		end
+	end
+end
+
+local function updateUnits(t)
+	for _, u in pairs(units) do
+		if u.dizzy and t >= u.stunUntil then
+			u.dizzy:Destroy()
+			u.dizzy = nil
+		end
+		if t >= u.stunUntil and t >= u.nextAttack and aliveCount > 0 then
+			local target = firstInRange(u.pos, u.stats.Range)
+			if target then
+				attack(u, target, t)
+			end
+		end
+	end
+end
+
+local HIT_R2 = (Config.HatRadius + 1.5) * (Config.HatRadius + 1.5)
+local function updateHats()
+	local tn = now()
+	for i = #hats, 1, -1 do
+		local h = hats[i]
+		local pos, ph = Config.HatPosition(h.origin, h.dir, h.dist, Config.HatSpeed, tn - h.t0)
+		if ph == 3 then
+			table.remove(hats, i)
+		else
+			local set = h.hit[ph]
+			for _, e in ipairs(enemies) do
+				if e.alive and not set[e] then
+					local dx, dz = e.pos.X - pos.X, e.pos.Z - pos.Z
+					if dx * dx + dz * dz <= HIT_R2 then
+						set[e] = true
+						damageEnemy(e, h.dmg, h.owner)
+					end
+				end
+			end
+		end
+	end
+end
+
+local function updateClouds(t)
+	for i = #clouds, 1, -1 do
+		local c = clouds[i]
+		if t >= c.expire then
+			table.remove(clouds, i)
+		elseif t >= c.nextTick then
+			c.nextTick = t + 0.4
+			local r2 = c.radius * c.radius
+			for _, e in ipairs(enemies) do
+				if e.alive then
+					local dx, dz = e.pos.X - c.pos.X, e.pos.Z - c.pos.Z
+					if dx * dx + dz * dz <= r2 then
+						applySlow(e, c.slowMul, c.slowTime, t)
+						applyPoison(e, c.dps, c.poisonTime, c.owner, t)
+					end
+				end
+			end
+		end
+	end
+end
+
+local barTimer = 0
+local function updateBars(dt)
+	barTimer += dt
+	if barTimer < 0.12 then
+		return
+	end
+	barTimer = 0
+	for _, e in ipairs(enemies) do
+		if e.alive and e.dirty and e.fill then
+			e.dirty = false
+			local pct = math.clamp(e.hp / e.maxHp, 0, 1)
+			e.fill.Size = UDim2.fromScale(pct, 1)
+			e.fill.BackgroundColor3 = Color3.fromHSV(0.33 * pct, 0.85, 0.95)
+		end
+	end
+end
+
+-- ===== Vòng đời trận đấu ===========================================
+local function clearEnemies()
+	for _, e in ipairs(enemies) do
+		if e.model then
+			e.model:Destroy()
+		end
+	end
+	enemies = {}
+	aliveCount = 0
+	toSpawn = 0
+	hats = {}
+	clouds = {}
+	publishEnemies()
+end
+
+local function clearBoard()
+	clearEnemies()
+	for model in pairs(units) do
+		model:Destroy()
+	end
+	units = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		p:SetAttribute("UnitCount", 0)
+	end
+end
+
+local function runWave(w)
+	local groups = Config.Waves[w]
+	local total = 0
+	for _, g in ipairs(groups) do
+		total += g[2]
+	end
+	toSpawn = total
+	publishEnemies()
+	local running = 0
+	for gi, g in ipairs(groups) do
+		running += 1
+		task.spawn(function()
+			task.wait((gi - 1) * 1.2)
+			for _ = 1, g[2] do
+				if baseHp <= 0 or not matchRunning then
+					break
+				end
+				spawnEnemy(g[1], w)
+				toSpawn -= 1
+				publishEnemies()
+				task.wait(g[3])
+			end
+			running -= 1
+		end)
+	end
+	while running > 0 or aliveCount > 0 do
+		if baseHp <= 0 or not matchRunning then
+			break
+		end
+		task.wait(0.25)
+	end
+	toSpawn = 0
+end
+
+local function matchLoop()
+	while true do
+		wave = 0
+		publishWave()
+		baseHp = Config.BaseHealth
+		publishBase()
+		clearEnemies()
+		setPhase("Lobby", 0)
+		startRequested = false
+		while not startRequested do
+			task.wait(0.3)
+		end
+		matchRunning = true
+		clearBoard()
+		for _, p in ipairs(Players:GetPlayers()) do
+			p:SetAttribute("Cash", Config.StartingCash)
+		end
+		baseHp = Config.BaseHealth
+		publishBase()
+		local victory = false
+		for w = 1, Config.TotalWaves do
+			wave = w
+			publishWave()
+			local endT = now() + ((w == 1) and 20 or Config.IntermissionTime)
+			setPhase("Intermission", endT)
+			skipRequested = false
+			while now() < endT and not skipRequested do
+				task.wait(0.25)
+			end
+			setPhase("Wave", 0)
+			notify("ĐỢT " .. w .. " BẮT ĐẦU!", "wave")
+			runWave(w)
+			if baseHp <= 0 then
+				break
+			end
+			local bonus = Config.WaveBonusBase + Config.WaveBonusPerWave * w
+			for _, p in ipairs(Players:GetPlayers()) do
+				addCash(p, bonus)
+				Data.AddGems(p, Config.GemsPerWave)
+			end
+			notify(string.format("Xong đợt %d!  +%d 💰  +%d 💎", w, bonus, Config.GemsPerWave), "good")
+			if w == Config.TotalWaves then
+				victory = true
+			end
+		end
+		matchRunning = false
+		clearEnemies()
+		if victory then
+			for _, p in ipairs(Players:GetPlayers()) do
+				Data.AddGems(p, Config.GemsVictory)
+			end
+			setPhase("Victory", now() + 12)
+			notify(string.format("CHIẾN THẮNG!  +%d 💎", Config.GemsVictory), "victory")
+		else
+			setPhase("Defeat", now() + 12)
+			notify("THẤT BẠI! Cổng làng đã thất thủ.", "defeat")
+		end
+		Data.SaveAll()
+		task.wait(12)
+		clearBoard()
+	end
+end
+
+-- ===== Remote =====================================================
+local function setupRemotes()
+	remotes.StartGame.OnServerEvent:Connect(function()
+		if phase == "Lobby" then
+			startRequested = true
+		elseif phase == "Intermission" then
+			skipRequested = true
+		end
+	end)
+
+	remotes.PlaceUnit.OnServerInvoke = function(player, id, pos)
+		if typeof(id) ~= "string" or typeof(pos) ~= "Vector3" then
+			return false, "Dữ liệu không hợp lệ"
+		end
+		local def = Config.Units[id]
+		if not def then
+			return false, "Unit không tồn tại"
+		end
+		if pos.X ~= pos.X or pos.Z ~= pos.Z then
+			return false, "Vị trí không hợp lệ"
+		end
+		if player:GetAttribute("Stars_" .. id) == nil then
+			return false, "Bạn chưa sở hữu unit này"
+		end
+		if phase ~= "Intermission" and phase ~= "Wave" then
+			return false, "Hãy bấm BẮT ĐẦU trước"
+		end
+		if (player:GetAttribute("UnitCount") or 0) >= Config.MaxUnitsPerPlayer then
+			return false, "Đã đạt giới hạn unit"
+		end
+		if getCash(player) < def.Cost then
+			return false, "Không đủ tiền"
+		end
+		pos = V3(pos.X, 0, pos.Z)
+		local others = {}
+		for _, u in pairs(units) do
+			others[#others + 1] = u.pos
+		end
+		local ok, why = MapData.CanPlace(pos, others)
+		if not ok then
+			return false, why
+		end
+		addCash(player, -def.Cost)
+		createUnit(player, id, pos)
+		fx("Place", pos)
+		return true, ""
+	end
+
+	remotes.UpgradeUnit.OnServerInvoke = function(player, model)
+		local u = typeof(model) == "Instance" and units[model] or nil
+		if not u then
+			return false, "Không tìm thấy unit"
+		end
+		if u.owner ~= player then
+			return false, "Không phải unit của bạn"
+		end
+		if u.level >= Config.MaxLevel then
+			return false, "Đã tối đa cấp"
+		end
+		local cost = Config.UpgradeCost(u.id, u.level)
+		if getCash(player) < cost then
+			return false, "Không đủ tiền"
+		end
+		addCash(player, -cost)
+		u.level += 1
+		u.spent += cost
+		u.stats = Config.GetStats(u.id, u.level, u.stars)
+		model:SetAttribute("Level", u.level)
+		u.tag.Text = Config.Units[u.id].Name .. "  Lv." .. u.level
+		fx("Upgrade", model)
+		return true, ""
+	end
+
+	remotes.SellUnit.OnServerInvoke = function(player, model)
+		local u = typeof(model) == "Instance" and units[model] or nil
+		if not u then
+			return false, "Không tìm thấy unit"
+		end
+		if u.owner ~= player then
+			return false, "Không phải unit của bạn"
+		end
+		addCash(player, math.floor(u.spent * Config.SellRefund))
+		fx("Place", u.pos)
+		removeUnit(model)
+		return true, ""
+	end
+
+	remotes.OpenCrate.OnServerInvoke = function(player, crateId)
+		local crate = Config.Crates[crateId]
+		if not crate then
+			return false, "Crate không tồn tại"
+		end
+		if opening[player] then
+			return false, "Đang mở crate..."
+		end
+		if Data.Gems(player) < crate.Price then
+			return false, "Không đủ gems"
+		end
+		opening[player] = true
+		Data.AddGems(player, -crate.Price)
+		local total = 0
+		for _, entry in ipairs(crate.Pool) do
+			total += entry.Weight
+		end
+		local roll = rng:NextNumber(0, total)
+		local pick = crate.Pool[#crate.Pool].Id
+		for _, entry in ipairs(crate.Pool) do
+			roll -= entry.Weight
+			if roll <= 0 then
+				pick = entry.Id
+				break
+			end
+		end
+		local isNew, stars, maxed = Data.GrantUnit(player, pick)
+		local refund = 0
+		if maxed then
+			refund = Config.DuplicateRefund
+			Data.AddGems(player, refund)
+		end
+		task.spawn(Data.Save, player)
+		fx("CrateOpen", MapData.StandPos)
+		opening[player] = nil
+		return true, { Id = pick, IsNew = isNew, Stars = stars, Refund = refund, Gems = Data.Gems(player) }
+	end
+end
+
+local function onPlayerAdded(player)
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	local kills = Instance.new("IntValue")
+	kills.Name = "Kills"
+	kills.Parent = ls
+	ls.Parent = player
+	player:SetAttribute("Cash", Config.StartingCash)
+	player:SetAttribute("UnitCount", 0)
+	Data.Load(player)
+end
+
+local function onPlayerRemoving(player)
+	for model, u in pairs(units) do
+		if u.owner == player then
+			removeUnit(model)
+		end
+	end
+	Data.Release(player)
+end
+
+function Game.Init(remoteFolder, dataModule, label)
+	remotes = {
+		Fx = remoteFolder:WaitForChild("Fx"),
+		Notify = remoteFolder:WaitForChild("Notify"),
+		StartGame = remoteFolder:WaitForChild("StartGame"),
+		PlaceUnit = remoteFolder:WaitForChild("PlaceUnit"),
+		UpgradeUnit = remoteFolder:WaitForChild("UpgradeUnit"),
+		SellUnit = remoteFolder:WaitForChild("SellUnit"),
+		OpenCrate = remoteFolder:WaitForChild("OpenCrate"),
+	}
+	Data = dataModule
+	gateLabel = label
+	enemiesFolder = Instance.new("Folder")
+	enemiesFolder.Name = "Enemies"
+	enemiesFolder.Parent = workspace
+	unitsFolder = Instance.new("Folder")
+	unitsFolder.Name = "Units"
+	unitsFolder.Parent = workspace
+	workspace:SetAttribute("TotalWaves", Config.TotalWaves)
+	workspace:SetAttribute("BaseMax", Config.BaseHealth)
+	publishBase()
+	publishWave()
+	publishEnemies()
+	setPhase("Lobby", 0)
+	setupRemotes()
+end
+
+function Game.Start()
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
+	for _, p in ipairs(Players:GetPlayers()) do
+		task.spawn(onPlayerAdded, p)
+	end
+	RunService.Heartbeat:Connect(function(dt)
+		dt = math.min(dt, 0.1)
+		local t = os.clock()
+		updateEnemies(dt, t)
+		updateUnits(t)
+		updateHats()
+		updateClouds(t)
+		updateBars(dt)
+	end)
+	task.spawn(matchLoop)
+end
+
+return Game
+]]></ProtectedString>
+</Properties>
+</Item>
+</Item>
+</Item>
+<Item class="StarterPlayer" referent="RBX24">
+<Properties>
+<string name="Name">StarterPlayer</string>
+</Properties>
+<Item class="StarterPlayerScripts" referent="RBX23">
+<Properties>
+<string name="Name">StarterPlayerScripts</string>
+</Properties>
+<Item class="Folder" referent="RBX22">
+<Properties>
+<string name="Name">VTDClient</string>
+</Properties>
+<Item class="LocalScript" referent="RBX14">
+<Properties>
+<string name="Name">Main</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | Main (LocalScript): nối các module phía client
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+
+local player = Players.LocalPlayer
+local Folder = script.Parent
+local remotes = ReplicatedStorage:WaitForChild("VTDRemotes")
+ReplicatedStorage:WaitForChild("VTD")
+
+local Anim = require(Folder:WaitForChild("Anim"))
+local Fx = require(Folder:WaitForChild("Fx"))
+local CrateFx = require(Folder:WaitForChild("CrateFx"))
+local Hud = require(Folder:WaitForChild("Hud"))
+local CratePanel = require(Folder:WaitForChild("CratePanel"))
+local Placement = require(Folder:WaitForChild("Placement"))
+
+-- ẩn bảng người chơi/balo mặc định cho gọn
+task.spawn(function()
+	for _ = 1, 10 do
+		local ok = pcall(function()
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+		end)
+		if ok then
+			break
+		end
+		task.wait(0.5)
+	end
+end)
+
+local ctx = {
+	player = player,
+	remotes = remotes,
+	Hud = Hud,
+	Fx = Fx,
+	Placement = Placement,
+	CratePanel = CratePanel,
+	CrateFx = CrateFx,
+}
+
+local enemies = workspace:WaitForChild("Enemies", 120)
+local units = workspace:WaitForChild("Units", 120)
+
+Fx.Init()
+Anim.OnDeath = Fx.Poof
+if enemies then
+	Anim.Watch(enemies)
+end
+if units then
+	Anim.Watch(units)
+end
+
+Hud.Init(ctx)
+CratePanel.Init(ctx)
+Placement.Init(ctx)
+CrateFx.Init()
+
+Fx.OnBaseHit = function()
+	Hud.Flash()
+end
+Fx.OnCrateOpen = function()
+	CrateFx.Burst()
+end
+
+remotes.Fx.OnClientEvent:Connect(Fx.Handle)
+remotes.Notify.OnClientEvent:Connect(Hud.Notify)
+
+ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
+	if who == player and prompt.Name == "CratePrompt" then
+		CratePanel.Open()
+	end
+end)
+
+Hud.Toast("Chào mừng đến Vietnam Tower Defense! Đến bục Vietnam Crate (phía sau) để mở unit hiếm.", "wave")
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX15">
+<Properties>
+<string name="Name">Util</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | Util (client): tạo UI nhanh, tween, màu chủ đạo
+local TweenService = game:GetService("TweenService")
+
+local Util = {}
+
+Util.Red = Color3.fromRGB(218, 37, 29)
+Util.DarkRed = Color3.fromRGB(110, 14, 18)
+Util.Gold = Color3.fromRGB(255, 205, 0)
+Util.Cream = Color3.fromRGB(255, 244, 214)
+Util.Jade = Color3.fromRGB(46, 160, 110)
+
+-- Util.new("Frame", { Size = ..., Parent = x }, { child1, child2 })
+function Util.new(class, props, children)
+	local inst = Instance.new(class)
+	local parent
+	for k, v in pairs(props or {}) do
+		if k == "Parent" then
+			parent = v
+		else
+			inst[k] = v
+		end
+	end
+	for _, ch in ipairs(children or {}) do
+		ch.Parent = inst
+	end
+	if parent then
+		inst.Parent = parent
+	end
+	return inst
+end
+
+function Util.corner(r)
+	return Util.new("UICorner", { CornerRadius = UDim.new(0, r or 8) })
+end
+
+function Util.stroke(color, thickness, transparency)
+	return Util.new("UIStroke", {
+		Color = color or Util.Gold,
+		Thickness = thickness or 2,
+		Transparency = transparency or 0,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	})
+end
+
+function Util.gradient(c1, c2, rotation)
+	return Util.new("UIGradient", { Color = ColorSequence.new(c1, c2), Rotation = rotation or 90 })
+end
+
+function Util.tween(inst, time, props, style, dir)
+	local tw = TweenService:Create(inst, TweenInfo.new(time, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props)
+	tw:Play()
+	return tw
+end
+
+function Util.label(props)
+	local p = {
+		BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextScaled = false,
+		TextSize = 18,
+		TextStrokeTransparency = 0.6,
+		TextStrokeColor3 = Color3.fromRGB(40, 0, 0),
+	}
+	for k, v in pairs(props) do
+		p[k] = v
+	end
+	return Util.new("TextLabel", p)
+end
+
+-- nút bấm kiểu Việt: nền đỏ/vàng bo góc, viền vàng
+function Util.button(props, theme)
+	theme = theme or "red"
+	local c1, c2, tc
+	if theme == "gold" then
+		c1, c2, tc = Color3.fromRGB(255, 220, 70), Color3.fromRGB(230, 150, 20), Color3.fromRGB(110, 20, 14)
+	elseif theme == "green" then
+		c1, c2, tc = Color3.fromRGB(90, 210, 120), Color3.fromRGB(30, 140, 80), Color3.new(1, 1, 1)
+	elseif theme == "dark" then
+		c1, c2, tc = Color3.fromRGB(70, 60, 60), Color3.fromRGB(40, 34, 34), Color3.fromRGB(230, 230, 230)
+	else
+		c1, c2, tc = Color3.fromRGB(240, 70, 50), Color3.fromRGB(170, 20, 22), Color3.new(1, 1, 1)
+	end
+	local p = {
+		AutoButtonColor = true,
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Font = Enum.Font.GothamBold,
+		TextColor3 = tc,
+		TextSize = 18,
+		BorderSizePixel = 0,
+	}
+	for k, v in pairs(props) do
+		p[k] = v
+	end
+	local b = Util.new("TextButton", p, {
+		Util.corner(10),
+		Util.stroke(theme == "gold" and Color3.fromRGB(120, 60, 10) or Util.Gold, 2),
+		Util.gradient(c1, c2, 90),
+	})
+	return b
+end
+
+-- ViewportFrame hiển thị model 3D
+function Util.viewport(model, camPos, camTarget, fov, props)
+	local p = {
+		BackgroundTransparency = 1,
+		Ambient = Color3.fromRGB(160, 160, 160),
+		LightColor = Color3.fromRGB(255, 244, 224),
+		LightDirection = Vector3.new(-0.5, -1, 0.8),
+	}
+	for k, v in pairs(props or {}) do
+		p[k] = v
+	end
+	local vp = Util.new("ViewportFrame", p)
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = fov or 40
+	cam.CFrame = CFrame.lookAt(camPos, camTarget)
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+	model.Parent = vp
+	return vp, cam
+end
+
+function Util.commas(n)
+	local s = tostring(math.floor(n))
+	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	if out:sub(1, 1) == "," then
+		out = out:sub(2)
+	end
+	return out
+end
+
+return Util
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX16">
+<Properties>
+<string name="Name">Anim</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | Anim (client): đi bộ, đứng chờ, ném/chém/rít thuốc lào, ngã khi chết
+-- Kẻ thù được client tự di chuyển theo công thức (server chỉ gửi s, tốc độ, thời điểm) => mượt 60 FPS
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("VTD")
+local Config = require(Shared:WaitForChild("Config"))
+local MapData = require(Shared:WaitForChild("MapData"))
+
+local Anim = {}
+Anim.OnDeath = nil -- function(model, position)
+
+local recs = {}
+local ANG, CF = CFrame.Angles, CFrame.new
+local sin = math.sin
+
+local function parseMv(model, rec)
+	local s = model:GetAttribute("Mv")
+	if type(s) ~= "string" then
+		return
+	end
+	local a, b, c = string.match(s, "^([^|]+)|([^|]+)|([^|]+)$")
+	a, b, c = tonumber(a), tonumber(b), tonumber(c)
+	if a and b and c then
+		rec.mv = { a, b, c }
+	end
+end
+
+local function collect(rec)
+	local model = rec.model
+	local j = { lArm = {}, rArm = {}, lLeg = {}, rLeg = {}, wheels = {}, heads = {} }
+	local count = 0
+	for _, d in ipairs(model:GetChildren()) do
+		if d:IsA("BasePart") then
+			local m = d:FindFirstChild("Joint")
+			if m and m:IsA("Motor6D") then
+				count += 1
+				local n = d.Name
+				if n == "Torso" or n == "Body" then
+					j.main = m
+				elseif n:sub(-7) == "LeftArm" then
+					table.insert(j.lArm, m)
+				elseif n:sub(-8) == "RightArm" then
+					table.insert(j.rArm, m)
+				elseif n:sub(-7) == "LeftLeg" then
+					table.insert(j.lLeg, m)
+				elseif n:sub(-8) == "RightLeg" then
+					table.insert(j.rLeg, m)
+				elseif n:sub(-5) == "Wheel" then
+					table.insert(j.wheels, m)
+				elseif n:sub(-4) == "Head" then
+					table.insert(j.heads, m)
+				end
+			end
+		end
+	end
+	if count > 0 and j.main then
+		rec.j = j
+		rec.ember = model:FindFirstChild("Ember")
+		rec.emberSize = rec.ember and rec.ember.Size
+		rec.emberColor = rec.ember and rec.ember.Color
+	end
+end
+
+-- (góc tay phải, xoay thân, nghiêng đầu) theo từng đòn
+local function actPose(act, k)
+	local n = act.name
+	if n == "throw" or n == "slash" then
+		if k < 0.14 then
+			local f = k / 0.14
+			return 2.4 * f, 0.3 * f, 0
+		elseif k < 0.26 then
+			local f = (k - 0.14) / 0.12
+			return 2.4 - 3.0 * f, 0.3 - 0.8 * f, 0
+		end
+		local f = math.min(1, (k - 0.26) / 0.25)
+		return -0.6 * (1 - f), -0.5 * (1 - f), 0
+	elseif n == "hat" then
+		if k < 0.18 then
+			local f = k / 0.18
+			return 1.3 * f, 0.7 * f, 0
+		elseif k < 0.3 then
+			local f = (k - 0.18) / 0.12
+			return 1.3 - 2.2 * f, 0.7 - 1.4 * f, 0
+		end
+		local f = math.min(1, (k - 0.3) / 0.3)
+		return -0.9 * (1 - f), -0.7 * (1 - f), 0
+	elseif n == "smoke" then
+		local inh = Config.SmokeInhale
+		if k < inh then
+			local f = k / inh
+			return 1.3 * f, 0, -0.3 * f
+		elseif k < inh + 0.35 then
+			local f = (k - inh) / 0.35
+			return 1.3 - 0.5 * f, 0, -0.3 + 0.7 * f
+		end
+		local f = math.min(1, (k - inh - 0.35) / 0.4)
+		return 0.8 * (1 - f), 0, 0.4 * (1 - f)
+	end
+	return 0, 0, 0
+end
+
+local function update(rec, dt, tnow, tsrv)
+	local model = rec.model
+	local root = model.PrimaryPart
+	if not root then
+		return
+	end
+	if not rec.j then
+		collect(rec)
+		if not rec.j then
+			return
+		end
+	end
+	local j = rec.j
+	local dead = model:GetAttribute("Dead") == true
+
+	-- di chuyển theo đường đi (kẻ thù)
+	local speed = 0
+	if rec.mv then
+		local sp = rec.mv[2]
+		local s = rec.mv[1] + sp * math.max(0, tsrv - rec.mv[3])
+		local pos = MapData.PathAt(s)
+		local ahead = MapData.PathAt(s + 3)
+		local d = Vector3.new(ahead.X - pos.X, 0, ahead.Z - pos.Z)
+		if d.Magnitude > 0.05 then
+			rec.face = d.Unit
+		end
+		rec.face = rec.face or Vector3.new(1, 0, 0)
+		local at = Vector3.new(pos.X, MapData.GroundY, pos.Z)
+		root.CFrame = CFrame.lookAt(at, at + rec.face)
+		speed = sp
+	end
+
+	-- chết: ngã ra rồi mờ dần
+	if dead then
+		if not rec.deadT then
+			rec.deadT = tnow
+			rec.parts = {}
+			for _, d in ipairs(model:GetDescendants()) do
+				if d:IsA("BasePart") then
+					table.insert(rec.parts, d)
+				end
+			end
+			if Anim.OnDeath then
+				Anim.OnDeath(model, root.Position + Vector3.new(0, 3, 0))
+			end
+		end
+		local k = math.clamp((tnow - rec.deadT) / 0.5, 0, 1)
+		local e = k * k * (3 - 2 * k)
+		if rec.kind == "Bike" then
+			j.main.Transform = CF(0, -1.9, 0) * ANG(0, 0, e * 1.35) * CF(0, 1.9, 0)
+		else
+			j.main.Transform = CF(0, -3, 0) * ANG(e * 1.55, 0, 0) * CF(0, 3, 0)
+			for _, m in ipairs(j.rArm) do
+				m.Transform = ANG(e * 2.6, 0, 0)
+			end
+			for _, m in ipairs(j.lArm) do
+				m.Transform = ANG(e * 2.2, 0, 0)
+			end
+		end
+		local fade = math.clamp((tnow - rec.deadT - 0.3) / 0.3, 0, 1)
+		for _, p in ipairs(rec.parts) do
+			p.LocalTransparencyModifier = fade
+		end
+		return
+	end
+
+	rec.cycle += dt * speed * 1.15
+	local sw = sin(rec.cycle)
+	local amp = math.clamp(speed / 12, 0, 1.3)
+
+	-- đòn đánh hiện tại
+	local rArmA, twist, headTilt = 0, 0, 0
+	local acting = false
+	if rec.act then
+		local k = tnow - rec.act.t0
+		if k > 1.6 then
+			rec.act = nil
+		else
+			acting = true
+			rArmA, twist, headTilt = actPose(rec.act, k)
+		end
+	end
+
+	if rec.kind == "Bike" then
+		rec.wheel += dt * speed / 1.2
+		for _, m in ipairs(j.wheels) do
+			m.Transform = ANG(rec.wheel, 0, 0)
+		end
+		j.main.Transform = CF(0, math.abs(sin(rec.cycle * 0.8)) * 0.1, 0) * ANG(0, 0, sin(rec.cycle * 0.5) * 0.02)
+		local a = acting and rArmA or 0
+		for _, m in ipairs(j.rArm) do
+			m.Transform = ANG(a, 0, 0)
+		end
+	else
+		local legA = sw * 0.75 * amp
+		for _, m in ipairs(j.lLeg) do
+			m.Transform = ANG(legA, 0, 0)
+		end
+		for _, m in ipairs(j.rLeg) do
+			m.Transform = ANG(-legA, 0, 0)
+		end
+		local idle = sin(tnow * 2 + rec.phase) * 0.04
+		local lA = sw * 0.6 * amp + idle
+		local rA = (acting and rArmA) or (-sw * 0.25 * amp + idle)
+		for _, m in ipairs(j.lArm) do
+			m.Transform = ANG(lA, 0, 0)
+		end
+		for _, m in ipairs(j.rArm) do
+			m.Transform = ANG(rA, 0, 0)
+		end
+		j.main.Transform = CF(0, math.abs(sw) * 0.12 * amp, 0) * ANG(0, twist, 0)
+		for _, m in ipairs(j.heads) do
+			m.Transform = ANG(headTilt, 0, 0)
+		end
+	end
+
+	-- cục than hồng của điếu cày sáng lên khi rít
+	if rec.ember then
+		local glow = 0
+		if rec.act and rec.act.name == "smoke" then
+			local k = tnow - rec.act.t0
+			glow = math.clamp(k / Config.SmokeInhale, 0, 1) * (k < Config.SmokeInhale + 0.5 and 1 or 0)
+		end
+		rec.ember.Size = rec.emberSize * (1 + glow * 1.4)
+		rec.ember.Color = rec.emberColor:Lerp(Color3.fromRGB(255, 240, 120), glow)
+	end
+end
+
+function Anim.Track(model)
+	if recs[model] or not model:IsA("Model") then
+		return
+	end
+	local rec = {
+		model = model,
+		kind = model:GetAttribute("Kind") or "Human",
+		phase = math.random() * 6.28,
+		cycle = math.random() * 6.28,
+		wheel = 0,
+	}
+	recs[model] = rec
+	parseMv(model, rec)
+	model:GetAttributeChangedSignal("Mv"):Connect(function()
+		parseMv(model, rec)
+	end)
+	model.AncestryChanged:Connect(function(_, parent)
+		if not parent then
+			recs[model] = nil
+		end
+	end)
+end
+
+function Anim.Watch(folder)
+	for _, m in ipairs(folder:GetChildren()) do
+		Anim.Track(m)
+	end
+	folder.ChildAdded:Connect(Anim.Track)
+end
+
+function Anim.Play(model, name)
+	local rec = recs[model]
+	if rec then
+		rec.act = { name = name, t0 = os.clock() }
+	end
+end
+
+-- ẩn/hiện nón lá cầm trên tay Farmer khi đang bay
+function Anim.SetHandHat(model, visible)
+	if not model or not model.Parent then
+		return
+	end
+	for _, d in ipairs(model:GetChildren()) do
+		if d:IsA("BasePart") and d.Name:sub(1, 2) == "H_" then
+			d.LocalTransparencyModifier = visible and 0 or 1
+		end
+	end
+end
+
+RunService.RenderStepped:Connect(function(dt)
+	local tnow = os.clock()
+	local tsrv = workspace:GetServerTimeNow()
+	for _, rec in pairs(recs) do
+		update(rec, dt, tnow, tsrv)
+	end
+end)
+
+return Anim
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX17">
+<Properties>
+<string name="Name">Fx</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | Fx (client): ném dép, nón lá bay, khói thuốc lào, chém choáng, popup tiền, vòng tầm đánh
+local Debris = game:GetService("Debris")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("VTD")
+local Config = require(Shared:WaitForChild("Config"))
+local Rigs = require(Shared:WaitForChild("Rigs"))
+local Anim = require(script.Parent:WaitForChild("Anim"))
+local Util = require(script.Parent:WaitForChild("Util"))
+
+local Fx = {}
+Fx.OnBaseHit = nil -- function(hp)
+Fx.OnCrateOpen = nil -- function()
+
+local V3, CF, ANG = Vector3.new, CFrame.new, CFrame.Angles
+local TEX_SPARK = "rbxasset://textures/particles/sparkles_main.dds"
+local TEX_SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local folder
+
+local function anchoredPart(pos, size)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Transparency = 1
+	p.Size = size or V3(0.5, 0.5, 0.5)
+	p.CFrame = CF(pos)
+	p.Parent = folder
+	return p
+end
+
+function Fx.Init()
+	folder = Instance.new("Folder")
+	folder.Name = "VTD_Fx"
+	folder.Parent = workspace
+end
+
+-- bắn tia sáng/hạt
+function Fx.Burst(pos, color, count, opts)
+	opts = opts or {}
+	local p = anchoredPart(pos)
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = TEX_SPARK
+	pe.Color = ColorSequence.new(color, opts.color2 or color)
+	pe.LightEmission = 1
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, opts.size or 1.2), NumberSequenceKeypoint.new(1, 0) })
+	pe.Lifetime = NumberRange.new(0.4, opts.life or 0.9)
+	pe.Speed = NumberRange.new(opts.speedMin or 8, opts.speedMax or 18)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Drag = 2
+	pe.Rate = 0
+	pe.Enabled = false
+	pe.Parent = p
+	pe:Emit(count or 12)
+	Debris:AddItem(p, 2.5)
+end
+
+-- đám bụi/khói
+function Fx.Puff(pos, color, count, size)
+	local p = anchoredPart(pos)
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = TEX_SMOKE
+	pe.Color = ColorSequence.new(color)
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size or 2), NumberSequenceKeypoint.new(1, (size or 2) * 2.2) })
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) })
+	pe.Lifetime = NumberRange.new(0.5, 1.0)
+	pe.Speed = NumberRange.new(3, 8)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Rate = 0
+	pe.Enabled = false
+	pe.Parent = p
+	pe:Emit(count or 8)
+	Debris:AddItem(p, 2)
+end
+
+function Fx.Ring(pos, color, radius, time)
+	local p = Instance.new("Part")
+	p.Shape = Enum.PartType.Cylinder
+	p.Material = Enum.Material.Neon
+	p.Color = color
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Transparency = 0.25
+	p.Size = V3(0.3, 2, 2)
+	p.CFrame = CF(pos.X, 0.35, pos.Z) * ANG(0, 0, math.rad(90))
+	p.Parent = folder
+	Util.tween(p, time, { Size = V3(0.3, radius * 2, radius * 2), Transparency = 1 })
+	Debris:AddItem(p, time + 0.1)
+end
+
+-- ===== Dép bay =====================================================
+function Fx.Throw(unitModel, from, to)
+	Anim.Play(unitModel, "throw")
+	local m = Rigs.DepProjectile()
+	m.Parent = folder
+	local dist = (to - from).Magnitude
+	local dur = math.clamp(dist / 80, 0.15, 0.4)
+	task.spawn(function()
+		task.wait(0.14)
+		local t0 = os.clock()
+		while true do
+			local k = (os.clock() - t0) / dur
+			if k >= 1 then
+				break
+			end
+			local pos = from:Lerp(to, k) + V3(0, math.sin(k * math.pi) * dist * 0.12, 0)
+			m:PivotTo(CF(pos) * ANG(0, k * 18, 0))
+			RunService.RenderStepped:Wait()
+		end
+		m:Destroy()
+		Fx.Burst(to, Color3.fromRGB(120, 230, 140), 8, { size = 0.9, speedMin = 5, speedMax = 11 })
+	end)
+end
+
+-- ===== Nón lá bay đi rồi bay về ====================================
+function Fx.Hat(unitModel, t0, origin, dir, dist)
+	Anim.Play(unitModel, "hat")
+	Anim.SetHandHat(unitModel, false)
+	local m = Rigs.NonLaProjectile()
+	local base = m.PrimaryPart
+	local a0 = Instance.new("Attachment")
+	a0.Position = V3(1.6, 0, 0)
+	a0.Parent = base
+	local a1 = Instance.new("Attachment")
+	a1.Position = V3(-1.6, 0, 0)
+	a1.Parent = base
+	local tr = Instance.new("Trail")
+	tr.Attachment0 = a0
+	tr.Attachment1 = a1
+	tr.Lifetime = 0.25
+	tr.Color = ColorSequence.new(Color3.fromRGB(255, 240, 180), Color3.fromRGB(255, 200, 80))
+	tr.Transparency = NumberSequence.new(0.2, 1)
+	tr.LightEmission = 0.6
+	tr.Parent = base
+	m.Parent = folder
+	task.spawn(function()
+		while true do
+			local el = workspace:GetServerTimeNow() - t0
+			local pos, ph = Config.HatPosition(origin, dir, dist, Config.HatSpeed, el)
+			if ph == 3 or el > 5 then
+				break
+			end
+			m:PivotTo(CF(pos) * ANG(0, el * 24, 0) * ANG(math.rad(10), 0, 0))
+			RunService.RenderStepped:Wait()
+		end
+		m:Destroy()
+		Anim.SetHandHat(unitModel, true)
+	end)
+end
+
+-- ===== Rít thuốc lào rồi nhả khói ==================================
+function Fx.Smoke(unitModel, pos, radius, dur)
+	Anim.Play(unitModel, "smoke")
+	task.spawn(function()
+		task.wait(Config.SmokeInhale)
+		if not unitModel.Parent or not unitModel.PrimaryPart then
+			return
+		end
+		local head = unitModel:FindFirstChild("Head")
+		local from = (head and head.Position or (unitModel.PrimaryPart.Position + V3(0, 4.7, 0)))
+			+ unitModel.PrimaryPart.CFrame.LookVector * 1
+		local to = pos + V3(0, 3, 0)
+		local puff = anchoredPart(from)
+		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = TEX_SMOKE
+		pe.Color = ColorSequence.new(Color3.fromRGB(205, 225, 170), Color3.fromRGB(150, 190, 120))
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 4) })
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+		pe.Lifetime = NumberRange.new(0.5, 0.9)
+		pe.Speed = NumberRange.new(0.5, 2)
+		pe.Rate = 70
+		pe.Parent = puff
+		local k0 = os.clock()
+		local fl = Config.SmokeFlight
+		while true do
+			local k = (os.clock() - k0) / fl
+			if k >= 1 then
+				break
+			end
+			puff.CFrame = CF(from:Lerp(to, k) + V3(0, math.sin(k * math.pi) * 3, 0))
+			RunService.RenderStepped:Wait()
+		end
+		pe.Enabled = false
+		Debris:AddItem(puff, 1.5)
+
+		-- đám khói phủ tại mục tiêu
+		local cloud = anchoredPart(pos + V3(0, 2.5, 0), V3(radius * 1.5, 2, radius * 1.5))
+		local ce = Instance.new("ParticleEmitter")
+		ce.Texture = TEX_SMOKE
+		ce.Color = ColorSequence.new(Color3.fromRGB(190, 220, 150), Color3.fromRGB(120, 170, 100))
+		ce.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 10) })
+		ce.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(0.7, 0.7), NumberSequenceKeypoint.new(1, 1) })
+		ce.Lifetime = NumberRange.new(1.6, 2.4)
+		ce.Speed = NumberRange.new(0.5, 2.5)
+		ce.Rotation = NumberRange.new(0, 360)
+		ce.RotSpeed = NumberRange.new(-30, 30)
+		ce.SpreadAngle = Vector2.new(60, 60)
+		ce.Rate = math.max(18, radius * 2.2)
+		ce.Parent = cloud
+		local dome = Instance.new("Part")
+		dome.Shape = Enum.PartType.Ball
+		dome.Material = Enum.Material.Neon
+		dome.Color = Color3.fromRGB(150, 215, 110)
+		dome.Transparency = 0.9
+		dome.Anchored = true
+		dome.CanCollide = false
+		dome.CanQuery = false
+		dome.CanTouch = false
+		dome.CastShadow = false
+		dome.Size = V3(2, 2, 2)
+		dome.CFrame = CF(pos + V3(0, 1, 0))
+		dome.Parent = folder
+		Util.tween(dome, 0.5, { Size = V3(radius * 2, radius * 2, radius * 2) })
+		Fx.Ring(pos, Color3.fromRGB(150, 215, 110), radius, 0.6)
+		task.wait(dur)
+		ce.Enabled = false
+		Util.tween(dome, 0.6, { Transparency = 1 })
+		Debris:AddItem(dome, 0.7)
+		Debris:AddItem(cloud, 3)
+	end)
+end
+
+-- ===== Giang hồ chém phóng lợn -> sóng chém + choáng ===============
+function Fx.Slash(enemyModel, unitModel)
+	if not enemyModel.Parent or not unitModel.Parent then
+		return
+	end
+	Anim.Play(enemyModel, "slash")
+	task.spawn(function()
+		task.wait(0.13)
+		if not enemyModel.Parent or not unitModel.Parent then
+			return
+		end
+		local from = enemyModel.PrimaryPart.Position + V3(0, 5, 0)
+		local to = unitModel.PrimaryPart.Position + V3(0, 4.5, 0)
+		local wave = Instance.new("Part")
+		wave.Material = Enum.Material.Neon
+		wave.Color = Color3.fromRGB(255, 225, 225)
+		wave.Size = V3(0.3, 3.6, 1.3)
+		wave.Anchored = true
+		wave.CanCollide = false
+		wave.CanQuery = false
+		wave.CanTouch = false
+		wave.CastShadow = false
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = wave
+		wave.Parent = folder
+		local dir = to - from
+		local dur = 0.22
+		local k0 = os.clock()
+		while true do
+			local k = (os.clock() - k0) / dur
+			if k >= 1 then
+				break
+			end
+			local pos = from:Lerp(to, k)
+			wave.CFrame = CFrame.lookAt(pos, pos + dir)
+			RunService.RenderStepped:Wait()
+		end
+		wave:Destroy()
+		Fx.Burst(to + V3(0, 2, 0), Color3.fromRGB(255, 230, 80), 16, { speedMin = 5, speedMax = 12 })
+		Fx.Ring(V3(to.X, 0, to.Z), Color3.fromRGB(255, 120, 80), 6, 0.4)
+	end)
+end
+
+-- ===== Popup tiền, nâng cấp, đặt unit, chết ========================
+function Fx.Cash(amount, pos)
+	local p = anchoredPart(pos)
+	local bb = Util.new("BillboardGui", {
+		Size = UDim2.fromOffset(120, 36), AlwaysOnTop = true, LightInfluence = 0, Adornee = p, Parent = p,
+	})
+	local t = Util.label({ Size = UDim2.fromScale(1, 1), Text = "+" .. amount .. " 💰", TextSize = 24, TextColor3 = Util.Gold, Parent = bb })
+	local st = Util.new("UIStroke", { Thickness = 2, Parent = t })
+	Util.tween(p, 0.9, { Position = pos + V3(0, 5, 0) })
+	Util.tween(t, 0.9, { TextTransparency = 1 })
+	Util.tween(st, 0.9, { Transparency = 1 })
+	Debris:AddItem(p, 1)
+end
+
+function Fx.Upgrade(unitModel)
+	if not unitModel.PrimaryPart then
+		return
+	end
+	local pos = unitModel.PrimaryPart.Position
+	Fx.Ring(pos, Util.Gold, 9, 0.7)
+	Fx.Burst(pos + V3(0, 4, 0), Util.Gold, 26, { speedMin = 6, speedMax = 14, size = 1.4 })
+end
+
+function Fx.Place(pos)
+	Fx.Puff(pos + V3(0, 1, 0), Color3.fromRGB(235, 225, 200), 10, 3)
+	Fx.Ring(pos, Util.Gold, 7, 0.5)
+end
+
+function Fx.Poof(pos)
+	Fx.Puff(pos, Color3.fromRGB(200, 200, 200), 8, 3)
+	Fx.Burst(pos, Color3.fromRGB(255, 220, 120), 8, { size = 0.9 })
+end
+
+function Fx.BaseHit(hp)
+	if Fx.OnBaseHit then
+		Fx.OnBaseHit(hp)
+	end
+end
+
+function Fx.CrateOpen()
+	if Fx.OnCrateOpen then
+		Fx.OnCrateOpen()
+	end
+end
+
+-- vòng hiển thị tầm đánh
+function Fx.NewRing()
+	local ring = {}
+	local part
+	function ring.Set(pos, range, color)
+		if not part then
+			part = Instance.new("Part")
+			part.Shape = Enum.PartType.Cylinder
+			part.Material = Enum.Material.Neon
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+			part.Transparency = 0.62
+			part.Parent = folder
+		end
+		part.Color = color
+		part.Size = V3(0.25, range * 2, range * 2)
+		part.CFrame = CF(pos.X, 0.3, pos.Z) * ANG(0, 0, math.rad(90))
+	end
+	function ring.Hide()
+		if part then
+			part:Destroy()
+			part = nil
+		end
+	end
+	return ring
+end
+
+local handlers = {
+	Throw = Fx.Throw, Hat = Fx.Hat, Smoke = Fx.Smoke, Slash = Fx.Slash, Cash = Fx.Cash,
+	Upgrade = Fx.Upgrade, Place = Fx.Place, BaseHit = Fx.BaseHit, CrateOpen = Fx.CrateOpen,
+}
+function Fx.Handle(kind, ...)
+	local f = handlers[kind]
+	if f then
+		local ok, err = pcall(f, ...)
+		if not ok then
+			warn("[VTD] Fx " .. tostring(kind) .. ": " .. tostring(err))
+		end
+	end
+end
+
+return Fx
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX18">
+<Properties>
+<string name="Name">CrateFx</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | CrateFx (client): crate lơ lửng, vòng hạt xoay, quả cầu quay, cột sáng thở
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("VTD")
+local CrateBuilder = require(Shared:WaitForChild("CrateBuilder"))
+
+local CrateFx = {}
+local burstEmitter
+
+function CrateFx.Burst()
+	if burstEmitter then
+		burstEmitter:Emit(110)
+	end
+end
+
+function CrateFx.Init()
+	task.spawn(function()
+		local stand = workspace:WaitForChild("CrateStand", 90)
+		if not stand then
+			return
+		end
+		local crate = stand:WaitForChild("Crate", 30)
+		local fx = stand:WaitForChild("Fx", 30)
+		local pivotPart = stand:WaitForChild("Pivot", 30)
+		if not (crate and fx and pivotPart) then
+			return
+		end
+		task.wait(1) -- chờ toàn bộ part replicate xong
+		local standCF = pivotPart.CFrame
+		local crateBase = crate:GetPivot()
+		local ST = CrateBuilder.StageHeight
+
+		local rings = {}
+		for i, speed in ipairs({ 0.5, -0.7, 0.35 }) do
+			local m = fx:FindFirstChild("Ring" .. i)
+			if m then
+				table.insert(rings, { model = m, base = m:GetPivot(), speed = speed })
+			end
+		end
+		local orbs = {}
+		for i = 1, 5 do
+			local o = fx:FindFirstChild("Orb" .. i)
+			if o then
+				table.insert(orbs, o)
+			end
+		end
+		local beam = fx:FindFirstChild("Beam")
+		local core = fx:FindFirstChild("BeamCore")
+		local bp = fx:FindFirstChild("Burst")
+		burstEmitter = bp and bp:FindFirstChildOfClass("ParticleEmitter")
+
+		RunService.RenderStepped:Connect(function()
+			local t = os.clock()
+			crate:PivotTo(crateBase * CFrame.new(0, math.sin(t * 1.4) * 0.5, 0) * CFrame.Angles(0, math.sin(t * 0.7) * 0.1, 0))
+			for _, r in ipairs(rings) do
+				r.model:PivotTo(r.base * CFrame.Angles(0, t * r.speed, 0))
+			end
+			for i, o in ipairs(orbs) do
+				local a = t * (0.9 + i * 0.12) + i * 1.26
+				local radius = 7 + (i % 3) * 2
+				local h = ST + 4 + math.sin(t * 1.3 + i) * 3 + i * 1.6
+				o.CFrame = standCF * CFrame.new(math.cos(a) * radius, h, math.sin(a) * radius)
+			end
+			if beam then
+				beam.Transparency = 0.88 + math.sin(t * 2) * 0.04
+			end
+			if core then
+				core.Transparency = 0.84 + math.sin(t * 3.1) * 0.04
+			end
+		end)
+	end)
+end
+
+return CrateFx
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX19">
+<Properties>
+<string name="Name">Hud</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | Hud (client): thanh đợt, máu cổng, tiền, thanh unit 3D, bảng nâng cấp, thông báo
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("VTD")
+local Config = require(Shared:WaitForChild("Config"))
+local Rigs = require(Shared:WaitForChild("Rigs"))
+local Util = require(script.Parent:WaitForChild("Util"))
+
+local Hud = {}
+local player = Players.LocalPlayer
+local ctx
+local gui, root
+local refs = {}
+local cards = {}
+local selectedModel, selectedConn
+local placingId
+local bannerId = 0
+local lastPhase
+
+local WHITE = Color3.new(1, 1, 1)
+local GOLD = Util.Gold
+local BAD = Color3.fromRGB(255, 110, 100)
+
+local function totalSpent(id, level)
+	local sum = Config.Units[id].Cost
+	for l = 1, level - 1 do
+		sum += Config.UpgradeCost(id, l)
+	end
+	return sum
+end
+
+local function statsText(id, level, stars)
+	local d = Config.Units[id]
+	local st = Config.GetStats(id, level, stars)
+	if id == "ThuocLao" then
+		return string.format("Bán kính khói: %.0f\nĐộc: %.0f máu/giây (%.0fs)\nLàm chậm: %.0f%% trong %.1fs\nHồi chiêu: %.1fs  •  Tầm: %.0f",
+			st.Radius, st.PoisonDps, d.PoisonTime, (1 - d.SlowMul) * 100, st.SlowTime, st.Cooldown, st.Range)
+	end
+	return string.format("Sát thương: %.0f%s\nTầm đánh: %.0f\nHồi chiêu: %.2fs",
+		st.Damage, id == "Farmer" and " (xuyên)" or "", st.Range, st.Cooldown)
+end
+
+-- ===== Thông báo ===================================================
+function Hud.Toast(text, kind)
+	local color = WHITE
+	if kind == "bad" then
+		color = BAD
+	elseif kind == "good" then
+		color = Color3.fromRGB(120, 255, 150)
+	elseif kind == "wave" then
+		color = GOLD
+	end
+	local kids = refs.toasts:GetChildren()
+	local count = 0
+	for _, k in ipairs(kids) do
+		if k:IsA("Frame") then
+			count += 1
+		end
+	end
+	if count >= 4 then
+		for _, k in ipairs(kids) do
+			if k:IsA("Frame") then
+				k:Destroy()
+				break
+			end
+		end
+	end
+	local f = Util.new("Frame", {
+		Size = UDim2.fromOffset(360, 34), BackgroundColor3 = Color3.fromRGB(28, 18, 18),
+		BackgroundTransparency = 0.2, BorderSizePixel = 0, Parent = refs.toasts,
+	}, { Util.corner(10), Util.stroke(color, 1.5) })
+	local l = Util.label({ Size = UDim2.fromScale(1, 1), Text = text, TextSize = 16, TextColor3 = color, Parent = f })
+	task.delay(3.2, function()
+		if f.Parent then
+			Util.tween(f, 0.4, { BackgroundTransparency = 1 })
+			Util.tween(l, 0.4, { TextTransparency = 1, TextStrokeTransparency = 1 })
+			task.wait(0.45)
+			f:Destroy()
+		end
+	end)
+end
+
+function Hud.Banner(text, color)
+	refs.banner.Text = text
+	refs.banner.TextColor3 = color
+	refs.banner.TextTransparency = 0
+	refs.bannerStroke.Transparency = 0
+	refs.bannerScale.Scale = 0.5
+	Util.tween(refs.bannerScale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+	bannerId += 1
+	local my = bannerId
+	task.delay(2.4, function()
+		if bannerId == my then
+			Util.tween(refs.banner, 0.5, { TextTransparency = 1 })
+			Util.tween(refs.bannerStroke, 0.5, { Transparency = 1 })
+		end
+	end)
+end
+
+function Hud.Notify(text, kind)
+	if kind == "wave" then
+		Hud.Banner(text, GOLD)
+	elseif kind == "victory" then
+		Hud.Banner(text, Color3.fromRGB(120, 255, 150))
+	elseif kind == "defeat" then
+		Hud.Banner(text, Color3.fromRGB(255, 90, 80))
+	else
+		Hud.Toast(text, kind)
+	end
+end
+
+function Hud.Flash()
+	refs.flash.BackgroundTransparency = 0.5
+	Util.tween(refs.flash, 0.7, { BackgroundTransparency = 1 })
+end
+
+-- ===== Cập nhật trạng thái =========================================
+local function refreshTop()
+	local phase = workspace:GetAttribute("Phase") or "Lobby"
+	local wave = workspace:GetAttribute("Wave") or 0
+	local total = workspace:GetAttribute("TotalWaves") or Config.TotalWaves
+	local left = workspace:GetAttribute("EnemiesLeft") or 0
+	local sec = math.max(0, math.ceil((workspace:GetAttribute("PhaseEnd") or 0) - workspace:GetServerTimeNow()))
+	local showStart, startText = false, ""
+	if phase == "Lobby" then
+		refs.title.Text = "VIETNAM TOWER DEFENSE"
+		refs.sub.Text = "Bấm BẮT ĐẦU để bảo vệ làng!"
+		showStart, startText = true, "▶ BẮT ĐẦU"
+	elseif phase == "Intermission" then
+		refs.title.Text = string.format("ĐỢT %d / %d", wave, total)
+		refs.sub.Text = string.format("Chuẩn bị: %ds  •  hãy đặt unit!", sec)
+		showStart, startText = true, "⏩ GỌI ĐỢT SỚM"
+	elseif phase == "Wave" then
+		refs.title.Text = string.format("ĐỢT %d / %d", wave, total)
+		refs.sub.Text = string.format("Kẻ địch còn: %d", left)
+	elseif phase == "Victory" then
+		refs.title.Text = "CHIẾN THẮNG!"
+		refs.sub.Text = string.format("Về sảnh sau %ds", sec)
+	else
+		refs.title.Text = "THẤT BẠI"
+		refs.sub.Text = string.format("Về sảnh sau %ds", sec)
+	end
+	refs.start.Visible = showStart
+	refs.start.Text = startText
+	if phase ~= lastPhase then
+		lastPhase = phase
+		if phase == "Lobby" and ctx.Placement.IsActive() then
+			ctx.Placement.Cancel()
+		end
+	end
+end
+
+local function refreshBase()
+	local hp = workspace:GetAttribute("BaseHp") or Config.BaseHealth
+	local max = workspace:GetAttribute("BaseMax") or Config.BaseHealth
+	local pct = math.clamp(hp / math.max(1, max), 0, 1)
+	refs.baseFill.Size = UDim2.fromScale(pct, 1)
+	refs.baseFill.BackgroundColor3 = Color3.fromHSV(0.33 * pct, 0.75, 0.85)
+	refs.baseText.Text = string.format("🏯 Cổng Làng  %d / %d", math.max(0, hp), max)
+end
+
+local function refreshCards()
+	local cash = player:GetAttribute("Cash") or 0
+	for id, c in pairs(cards) do
+		local stars = player:GetAttribute("Stars_" .. id)
+		c.lock.Visible = (stars == nil)
+		c.stars.Text = (stars and stars > 0) and string.rep("★", stars) or ""
+		c.cost.TextColor3 = (cash >= Config.Units[id].Cost) and GOLD or BAD
+		c.stroke.Thickness = (placingId == id) and 5 or 2.5
+	end
+end
+
+local function refreshMoney()
+	refs.gems.Text = "💎 " .. Util.commas(player:GetAttribute("Gems") or 0)
+	refs.cash.Text = "💰 " .. Util.commas(player:GetAttribute("Cash") or 0)
+	refreshCards()
+	if selectedModel then
+		Hud.RefreshUnit()
+	end
+end
+
+-- ===== Bảng unit đang chọn =========================================
+function Hud.RefreshUnit()
+	local m = selectedModel
+	if not m or not m.Parent then
+		refs.unitPanel.Visible = false
+		return
+	end
+	local id = m:GetAttribute("UnitId")
+	local d = Config.Units[id]
+	if not d then
+		return
+	end
+	local level = m:GetAttribute("Level") or 1
+	local stars = m:GetAttribute("Stars") or 0
+	local mine = m:GetAttribute("OwnerId") == player.UserId
+	refs.uName.Text = d.Name .. "  Lv." .. level .. ((stars > 0) and ("  " .. string.rep("★", stars)) or "")
+	refs.uName.TextColor3 = Config.Rarity[d.Rarity]
+	refs.uStats.Text = statsText(id, level, stars)
+	refs.uOwner.Text = "Chủ: " .. tostring(m:GetAttribute("OwnerName") or "?") .. "  •  " .. d.Rarity
+	refs.upBtn.Visible = mine
+	refs.sellBtn.Visible = mine
+	if level >= Config.MaxLevel then
+		refs.upBtn.Text = "ĐÃ TỐI ĐA CẤP"
+	else
+		local cost = Config.UpgradeCost(id, level)
+		refs.upBtn.Text = "⬆ NÂNG CẤP   💰 " .. cost
+	end
+	refs.sellBtn.Text = "💸 BÁN   +" .. math.floor(totalSpent(id, level) * Config.SellRefund)
+end
+
+function Hud.ShowUnit(model)
+	if selectedConn then
+		selectedConn:Disconnect()
+		selectedConn = nil
+	end
+	selectedModel = model
+	if not model then
+		refs.unitPanel.Visible = false
+		return
+	end
+	selectedConn = model:GetAttributeChangedSignal("Level"):Connect(Hud.RefreshUnit)
+	refs.unitPanel.Visible = true
+	Hud.RefreshUnit()
+end
+
+-- ===== Chế độ đặt unit =============================================
+function Hud.OnPlacement(active, id)
+	placingId = active and id or nil
+	refs.placeBar.Visible = active
+	refreshCards()
+end
+
+function Hud.PickUnit(id)
+	if player:GetAttribute("Stars_" .. id) == nil then
+		Hud.Toast("Mở Vietnam Crate để nhận unit này!", "bad")
+		return
+	end
+	if placingId == id then
+		ctx.Placement.Cancel()
+	else
+		ctx.Placement.Begin(id)
+	end
+end
+
+-- ===== Dựng giao diện ==============================================
+local function buildTop()
+	local top = Util.new("Frame", {
+		Name = "Top", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6),
+		Size = UDim2.fromOffset(330, 62), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = root,
+	}, { Util.corner(12), Util.stroke(GOLD, 2.5), Util.gradient(Color3.fromRGB(175, 26, 28), Color3.fromRGB(92, 10, 14), 90) })
+	refs.title = Util.label({ Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, 0, 0, 30), Text = "", TextSize = 23, TextColor3 = GOLD, Parent = top })
+	refs.sub = Util.label({
+		Position = UDim2.fromOffset(0, 34), Size = UDim2.new(1, 0, 0, 22), Text = "", TextSize = 15,
+		TextColor3 = Util.Cream, Font = Enum.Font.GothamMedium, Parent = top,
+	})
+	local bar = Util.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 74), Size = UDim2.fromOffset(330, 24),
+		BackgroundColor3 = Color3.fromRGB(30, 20, 20), BorderSizePixel = 0, Parent = root,
+	}, { Util.corner(8), Util.stroke(GOLD, 2) })
+	refs.baseFill = Util.new("Frame", {
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(70, 200, 90), BorderSizePixel = 0, Parent = bar,
+	}, { Util.corner(8) })
+	refs.baseText = Util.label({ Size = UDim2.fromScale(1, 1), Text = "", TextSize = 14, Parent = bar })
+end
+
+local function buildCurrency()
+	local function chip(y, color)
+		local f = Util.new("Frame", {
+			AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, y), Size = UDim2.fromOffset(158, 34),
+			BackgroundColor3 = Color3.fromRGB(30, 22, 22), BackgroundTransparency = 0.2, BorderSizePixel = 0, Parent = root,
+		}, { Util.corner(17), Util.stroke(color, 2) })
+		return Util.label({
+			Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -16, 1, 0), Text = "", TextSize = 19,
+			TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Left, Parent = f,
+		})
+	end
+	refs.gems = chip(8, Color3.fromRGB(110, 220, 255))
+	refs.cash = chip(48, GOLD)
+	refs.start = Util.button({
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 92), Size = UDim2.fromOffset(170, 50),
+		Text = "▶ BẮT ĐẦU", TextSize = 20, Parent = root,
+	}, "green")
+	refs.start.Activated:Connect(function()
+		ctx.remotes.StartGame:FireServer()
+	end)
+	refs.crateBtn = Util.button({
+		Position = UDim2.new(0, 10, 0, 8), Size = UDim2.fromOffset(170, 46), Text = "🎁 VIETNAM CRATE", TextSize = 16, Parent = root,
+	}, "gold")
+	refs.crateBtn.Activated:Connect(function()
+		ctx.CratePanel.Open()
+	end)
+end
+
+local function buildHotbar()
+	refs.hotbar = Util.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8),
+		Size = UDim2.fromOffset(#Config.UnitOrder * 126, 112), BackgroundTransparency = 1, Parent = root,
+	}, {
+		Util.new("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	for i, id in ipairs(Config.UnitOrder) do
+		local d = Config.Units[id]
+		local rc = Config.Rarity[d.Rarity]
+		local card = Util.new("TextButton", {
+			Name = id, LayoutOrder = i, Size = UDim2.fromOffset(118, 112), Text = "", AutoButtonColor = false,
+			BackgroundColor3 = Color3.fromRGB(52, 30, 30), BorderSizePixel = 0, Parent = refs.hotbar,
+		}, { Util.corner(12) })
+		local stroke = Util.stroke(rc, 2.5)
+		stroke.Parent = card
+		Util.viewport(Rigs.Build(id), Vector3.new(3.2, 5.6, -11), Vector3.new(0, 3.4, 0), 34, {
+			Size = UDim2.new(1, 0, 0, 70), Position = UDim2.fromOffset(0, 22), Parent = card,
+		})
+		local strip = Util.new("Frame", {
+			Size = UDim2.new(1, 0, 0, 22), BackgroundColor3 = rc, BorderSizePixel = 0, Parent = card,
+		}, { Util.corner(12) })
+		Util.label({
+			Size = UDim2.fromScale(1, 1), Text = d.Name, TextSize = 14, TextColor3 = Color3.fromRGB(40, 10, 10),
+			TextStrokeTransparency = 1, Parent = strip,
+		})
+		local cost = Util.label({
+			AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -2), Size = UDim2.new(1, 0, 0, 20),
+			Text = "💰 " .. d.Cost, TextSize = 15, TextColor3 = GOLD, Parent = card,
+		})
+		local stars = Util.label({
+			Position = UDim2.fromOffset(4, 24), Size = UDim2.new(1, -8, 0, 14), Text = "", TextSize = 12,
+			TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Right, Parent = card,
+		})
+		Util.label({
+			Position = UDim2.fromOffset(6, 24), Size = UDim2.fromOffset(16, 14), Text = tostring(i), TextSize = 12,
+			TextXAlignment = Enum.TextXAlignment.Left, Parent = card,
+		})
+		local lock = Util.new("Frame", {
+			Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.4,
+			BorderSizePixel = 0, Visible = false, ZIndex = 5, Parent = card,
+		}, { Util.corner(12) })
+		Util.label({ Size = UDim2.fromScale(1, 1), Text = "🔒\nMở từ Crate", TextSize = 14, ZIndex = 6, Parent = lock })
+		cards[id] = { card = card, stroke = stroke, cost = cost, stars = stars, lock = lock }
+		card.Activated:Connect(function()
+			Hud.PickUnit(id)
+		end)
+	end
+end
+
+local function buildPlaceBar()
+	refs.placeBar = Util.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -128), Size = UDim2.fromOffset(300, 78),
+		BackgroundTransparency = 1, Visible = false, Parent = root,
+	})
+	Util.label({
+		Size = UDim2.new(1, 0, 0, 22), Text = "Chạm / click để chọn chỗ  •  Q để hủy", TextSize = 14,
+		TextColor3 = Util.Cream, Parent = refs.placeBar,
+	})
+	local ok = Util.button({
+		Position = UDim2.fromOffset(0, 26), Size = UDim2.fromOffset(144, 48), Text = "✔ ĐẶT", TextSize = 20, Parent = refs.placeBar,
+	}, "green")
+	local no = Util.button({
+		Position = UDim2.fromOffset(156, 26), Size = UDim2.fromOffset(144, 48), Text = "✖ HỦY", TextSize = 20, Parent = refs.placeBar,
+	}, "red")
+	ok.Activated:Connect(function()
+		ctx.Placement.Confirm()
+	end)
+	no.Activated:Connect(function()
+		ctx.Placement.Cancel()
+	end)
+end
+
+local function buildUnitPanel()
+	local p = Util.new("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.56, 0), Size = UDim2.fromOffset(262, 262),
+		BackgroundColor3 = WHITE, BorderSizePixel = 0, Visible = false, Parent = root,
+	}, { Util.corner(14), Util.stroke(GOLD, 2.5), Util.gradient(Color3.fromRGB(80, 22, 24), Color3.fromRGB(38, 12, 14), 90) })
+	refs.unitPanel = p
+	refs.uName = Util.label({ Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -50, 0, 28), Text = "", TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, Parent = p })
+	refs.uOwner = Util.label({
+		Position = UDim2.fromOffset(12, 36), Size = UDim2.new(1, -20, 0, 18), Text = "", TextSize = 13,
+		TextColor3 = Util.Cream, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Left, Parent = p,
+	})
+	refs.uStats = Util.label({
+		Position = UDim2.fromOffset(12, 60), Size = UDim2.new(1, -24, 0, 84), Text = "", TextSize = 15,
+		TextColor3 = WHITE, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, Parent = p,
+	})
+	refs.upBtn = Util.button({ Position = UDim2.fromOffset(12, 150), Size = UDim2.new(1, -24, 0, 44), Text = "", TextSize = 17, Parent = p }, "green")
+	refs.sellBtn = Util.button({ Position = UDim2.fromOffset(12, 202), Size = UDim2.new(1, -24, 0, 44), Text = "", TextSize = 17, Parent = p }, "red")
+	local close = Util.button({
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 8), Size = UDim2.fromOffset(32, 32), Text = "✖", TextSize = 16, Parent = p,
+	}, "dark")
+	close.Activated:Connect(function()
+		ctx.Placement.Select(nil)
+	end)
+	refs.upBtn.Activated:Connect(function()
+		local m = selectedModel
+		if not m then
+			return
+		end
+		task.spawn(function()
+			local ok, msg = ctx.remotes.UpgradeUnit:InvokeServer(m)
+			if not ok then
+				Hud.Toast(tostring(msg), "bad")
+			end
+		end)
+	end)
+	refs.sellBtn.Activated:Connect(function()
+		local m = selectedModel
+		if not m then
+			return
+		end
+		task.spawn(function()
+			local ok, msg = ctx.remotes.SellUnit:InvokeServer(m)
+			if ok then
+				ctx.Placement.Select(nil)
+			else
+				Hud.Toast(tostring(msg), "bad")
+			end
+		end)
+	end)
+end
+
+function Hud.Init(c)
+	ctx = c
+	gui = Util.new("ScreenGui", {
+		Name = "VTD_HUD", ResetOnSpawn = false, IgnoreGuiInset = false, DisplayOrder = 5,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = player:WaitForChild("PlayerGui"),
+	})
+	root = Util.new("Frame", { Name = "Root", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = gui })
+	local scale = Util.new("UIScale", { Parent = root })
+	local function rescale()
+		local cam = workspace.CurrentCamera
+		if not cam then
+			return
+		end
+		local vp = cam.ViewportSize
+		local s = math.clamp(math.min(vp.X / 1000, vp.Y / 620), 0.62, 1.15)
+		scale.Scale = s
+		root.Size = UDim2.fromScale(1 / s, 1 / s)
+	end
+	rescale()
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+
+	buildTop()
+	buildCurrency()
+	buildHotbar()
+	buildPlaceBar()
+	buildUnitPanel()
+
+	refs.toasts = Util.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 106), Size = UDim2.fromOffset(360, 160),
+		BackgroundTransparency = 1, Parent = root,
+	}, {
+		Util.new("UIListLayout", {
+			Padding = UDim.new(0, 4), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	refs.banner = Util.label({
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.3, 0), Size = UDim2.fromOffset(760, 90),
+		Text = "", TextSize = 56, Font = Enum.Font.GothamBlack, TextTransparency = 1, TextStrokeTransparency = 1, Parent = root,
+	})
+	refs.bannerStroke = Util.new("UIStroke", { Thickness = 4, Color = Color3.fromRGB(80, 10, 10), Transparency = 1, Parent = refs.banner })
+	refs.bannerScale = Util.new("UIScale", { Scale = 1, Parent = refs.banner })
+	refs.flash = Util.new("Frame", {
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 30, 20), BackgroundTransparency = 1,
+		BorderSizePixel = 0, ZIndex = 50, Active = false, Parent = gui,
+	})
+
+	-- đồng bộ trạng thái
+	for _, attr in ipairs({ "Phase", "Wave", "TotalWaves", "EnemiesLeft", "PhaseEnd" }) do
+		workspace:GetAttributeChangedSignal(attr):Connect(refreshTop)
+	end
+	workspace:GetAttributeChangedSignal("BaseHp"):Connect(refreshBase)
+	workspace:GetAttributeChangedSignal("BaseMax"):Connect(refreshBase)
+	player:GetAttributeChangedSignal("Gems"):Connect(refreshMoney)
+	player:GetAttributeChangedSignal("Cash"):Connect(refreshMoney)
+	for id in pairs(Config.Units) do
+		player:GetAttributeChangedSignal("Stars_" .. id):Connect(refreshCards)
+	end
+	refreshTop()
+	refreshBase()
+	refreshMoney()
+	task.spawn(function()
+		while true do
+			task.wait(0.25)
+			refreshTop()
+		end
+	end)
+
+	UIS.InputBegan:Connect(function(input, processed)
+		if processed then
+			return
+		end
+		local idx = ({ [Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2, [Enum.KeyCode.Three] = 3 })[input.KeyCode]
+		if idx and Config.UnitOrder[idx] then
+			Hud.PickUnit(Config.UnitOrder[idx])
+		end
+	end)
+end
+
+return Hud
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX20">
+<Properties>
+<string name="Name">CratePanel</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | CratePanel (client): cửa hàng Vietnam Crate, xem 3D, rung lắc, hiệu ứng mở thưởng
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("VTD")
+local Config = require(Shared:WaitForChild("Config"))
+local Rigs = require(Shared:WaitForChild("Rigs"))
+local CrateBuilder = require(Shared:WaitForChild("CrateBuilder"))
+local Util = require(script.Parent:WaitForChild("Util"))
+
+local CratePanel = {}
+local player = Players.LocalPlayer
+local ctx
+local gui
+local refs = {}
+local busy = false
+local isOpen = false
+local loopConn
+local shake = 0
+
+local WHITE = Color3.new(1, 1, 1)
+local GOLD = Util.Gold
+local CRATE = Config.Crates.VietnamCrate
+
+local function refreshGems()
+	if refs.gemsLbl then
+		refs.gemsLbl.Text = "Bạn đang có:  💎 " .. Util.commas(player:GetAttribute("Gems") or 0)
+	end
+end
+
+local function makeRays(parent, count, color)
+	local holder = Util.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), Size = UDim2.fromOffset(1000, 1000),
+		BackgroundTransparency = 1, Parent = parent,
+	})
+	for i = 0, count - 1 do
+		Util.new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(54, 1000),
+			BackgroundColor3 = color, BorderSizePixel = 0, Rotation = i * 180 / count, Parent = holder,
+		}, {
+			Util.new("UIGradient", {
+				Rotation = 90,
+				Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.3), NumberSequenceKeypoint.new(1, 1),
+				}),
+			}),
+		})
+	end
+	return holder
+end
+
+local function showReveal(res)
+	local def = Config.Units[res.Id]
+	if refs.revealVp then
+		refs.revealVp:Destroy()
+	end
+	local model = Rigs.Build(res.Id)
+	local vp = Util.viewport(model, Vector3.new(0, 5.2, -12.5), Vector3.new(0, 3.2, 0), 38, {
+		Size = UDim2.fromOffset(300, 300), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42),
+		Parent = refs.revealContent,
+	})
+	refs.revealVp = vp
+	refs.revealModel = model
+	refs.rName.Text = def.Name
+	refs.rName.TextColor3 = Config.Rarity[def.Rarity]
+	refs.rRarity.Text = "★ " .. def.Rarity .. " ★"
+	if res.IsNew then
+		refs.rNote.Text = "✨ UNIT MỚI! ✨"
+		refs.rNote.TextColor3 = Color3.fromRGB(130, 255, 160)
+	elseif res.Refund and res.Refund > 0 then
+		refs.rNote.Text = "Đã đủ 5★! Hoàn lại +" .. res.Refund .. " 💎"
+		refs.rNote.TextColor3 = Color3.fromRGB(120, 220, 255)
+	else
+		refs.rNote.Text = "Trùng! Lên " .. string.rep("★", res.Stars) .. "  (+10% sát thương)"
+		refs.rNote.TextColor3 = GOLD
+	end
+	refs.reveal.Visible = true
+	refs.reveal.BackgroundTransparency = 1
+	Util.tween(refs.reveal, 0.35, { BackgroundTransparency = 0.2 })
+	refs.revealScale.Scale = 0.2
+	Util.tween(refs.revealScale, 0.6, { Scale = 1 }, Enum.EasingStyle.Back)
+end
+
+local function doOpen()
+	if busy then
+		return
+	end
+	if (player:GetAttribute("Gems") or 0) < CRATE.Price then
+		ctx.Hud.Toast("Không đủ gems để mở Vietnam Crate!", "bad")
+		return
+	end
+	busy = true
+	refs.openBtn.Text = "ĐANG MỞ..."
+	local done, ok, res = false, false, nil
+	task.spawn(function()
+		local s, a, b = pcall(function()
+			return ctx.remotes.OpenCrate:InvokeServer("VietnamCrate")
+		end)
+		if s then
+			ok, res = a, b
+		else
+			ok, res = false, "Lỗi kết nối"
+		end
+		done = true
+	end)
+	local t0 = os.clock()
+	while (os.clock() - t0 < 1.5 or not done) and os.clock() - t0 < 10 do
+		local k = os.clock() - t0
+		shake = math.sin(k * 42) * (2 + k * 5)
+		refs.glow.BackgroundTransparency = 0.55 - math.min(0.4, k * 0.3)
+		RunService.RenderStepped:Wait()
+	end
+	shake = 0
+	-- chớp sáng
+	refs.flash.BackgroundTransparency = 0
+	Util.tween(refs.flash, 0.6, { BackgroundTransparency = 1 })
+	if ok and type(res) == "table" then
+		showReveal(res)
+	else
+		ctx.Hud.Toast(tostring(res or "Không mở được crate"), "bad")
+	end
+	refs.openBtn.Text = "MỞ CRATE  —  " .. CRATE.Price .. " 💎"
+	refs.glow.BackgroundTransparency = 0.55
+	busy = false
+	refreshGems()
+end
+
+local function startLoop()
+	if loopConn then
+		return
+	end
+	loopConn = RunService.RenderStepped:Connect(function(dt)
+		local t = os.clock()
+		if refs.crateCam then
+			local ang = math.sin(t * 0.6) * 0.55
+			local target = Vector3.new(0, 6.5, 1)
+			refs.crateCam.CFrame = CFrame.lookAt(target + Vector3.new(math.sin(ang) * 31, 2.5, -math.cos(ang) * 31), target)
+		end
+		refs.crateVp.Rotation = shake
+		if refs.reveal.Visible then
+			refs.rays.Rotation = (refs.rays.Rotation + dt * 24) % 360
+			if refs.revealModel then
+				refs.revealModel:PivotTo(CFrame.Angles(0, t * 1.4, 0))
+			end
+		end
+	end)
+end
+
+function CratePanel.Close()
+	if busy or not isOpen then
+		return
+	end
+	isOpen = false
+	gui.Enabled = false
+	refs.reveal.Visible = false
+	if loopConn then
+		loopConn:Disconnect()
+		loopConn = nil
+	end
+end
+
+function CratePanel.Open()
+	if isOpen then
+		return
+	end
+	isOpen = true
+	refreshGems()
+	gui.Enabled = true
+	refs.holderScale.Scale = refs.baseScale * 0.7
+	Util.tween(refs.holderScale, 0.35, { Scale = refs.baseScale }, Enum.EasingStyle.Back)
+	startLoop()
+end
+
+function CratePanel.Init(c)
+	ctx = c
+	gui = Util.new("ScreenGui", {
+		Name = "VTD_Crate", ResetOnSpawn = false, DisplayOrder = 20, IgnoreGuiInset = true, Enabled = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = player:WaitForChild("PlayerGui"),
+	})
+	local dim = Util.new("TextButton", {
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.35,
+		Text = "", AutoButtonColor = false, BorderSizePixel = 0, Parent = gui,
+	})
+	dim.Activated:Connect(CratePanel.Close)
+
+	local holder = Util.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(780, 480),
+		BackgroundTransparency = 1, Parent = gui,
+	})
+	refs.holderScale = Util.new("UIScale", { Parent = holder })
+	refs.baseScale = 1
+	local function rescale()
+		local cam = workspace.CurrentCamera
+		if not cam then
+			return
+		end
+		local vs = cam.ViewportSize
+		refs.baseScale = math.clamp(math.min(vs.X / 840, vs.Y / 520), 0.5, 1.2)
+		if isOpen and not busy then
+			refs.holderScale.Scale = refs.baseScale
+		end
+	end
+	refs.holderScale.Scale = 1
+	rescale()
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+
+	local panel = Util.new("Frame", {
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, Active = true, Parent = holder,
+	}, { Util.corner(20), Util.stroke(GOLD, 4), Util.gradient(Color3.fromRGB(192, 30, 32), Color3.fromRGB(84, 10, 16), 90) })
+
+	Util.label({
+		Position = UDim2.fromOffset(0, 8), Size = UDim2.new(1, 0, 0, 46), Text = "✦  VIETNAM CRATE  ✦", TextSize = 36,
+		Font = Enum.Font.GothamBlack, TextColor3 = GOLD, Parent = panel,
+	})
+
+	-- khung xem crate 3D
+	refs.glow = Util.new("Frame", {
+		Position = UDim2.fromOffset(20, 62), Size = UDim2.fromOffset(340, 340), BackgroundColor3 = Color3.fromRGB(255, 200, 70),
+		BackgroundTransparency = 0.55, BorderSizePixel = 0, Parent = panel,
+	}, { Util.corner(170), Util.stroke(GOLD, 3) })
+	refs.crateVp, refs.crateCam = Util.viewport(CrateBuilder.Preview(), Vector3.new(0, 9, -31), Vector3.new(0, 6.5, 1), 40, {
+		Position = UDim2.fromOffset(20, 62), Size = UDim2.fromOffset(340, 340), Parent = panel,
+	})
+	Util.label({
+		Position = UDim2.fromOffset(20, 404), Size = UDim2.fromOffset(340, 24), Text = "★  Mở ra UNIT HIẾM  ★", TextSize = 18,
+		TextColor3 = Util.Cream, Parent = panel,
+	})
+
+	-- danh sách phần thưởng
+	Util.label({
+		Position = UDim2.fromOffset(384, 62), Size = UDim2.fromOffset(376, 24), Text = "Có thể nhận được:", TextSize = 18,
+		TextColor3 = Util.Cream, TextXAlignment = Enum.TextXAlignment.Left, Parent = panel,
+	})
+	local total = 0
+	for _, e in ipairs(CRATE.Pool) do
+		total += e.Weight
+	end
+	for i, e in ipairs(CRATE.Pool) do
+		local d = Config.Units[e.Id]
+		local x = 384 + (i - 1) * 192
+		local card = Util.new("Frame", {
+			Position = UDim2.fromOffset(x, 92), Size = UDim2.fromOffset(184, 158), BackgroundColor3 = Color3.fromRGB(46, 22, 24),
+			BorderSizePixel = 0, Parent = panel,
+		}, { Util.corner(12), Util.stroke(Config.Rarity[d.Rarity], 2.5) })
+		Util.viewport(Rigs.Build(e.Id), Vector3.new(3.2, 5.6, -11), Vector3.new(0, 3.4, 0), 34, {
+			Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, 0, 0, 96), Parent = card,
+		})
+		Util.label({ Position = UDim2.fromOffset(0, 102), Size = UDim2.new(1, 0, 0, 22), Text = d.Name, TextSize = 18, TextColor3 = Config.Rarity[d.Rarity], Parent = card })
+		Util.label({
+			Position = UDim2.fromOffset(0, 126), Size = UDim2.new(1, 0, 0, 22),
+			Text = string.format("%s  •  %.0f%%", d.Rarity, e.Weight / total * 100), TextSize = 14, TextColor3 = WHITE,
+			Font = Enum.Font.GothamMedium, Parent = card,
+		})
+	end
+	Util.label({
+		Position = UDim2.fromOffset(384, 258), Size = UDim2.fromOffset(376, 36), Text = "Unit trùng sẽ lên ★ (+10% sát thương mỗi sao, tối đa 5★)",
+		TextSize = 13, TextColor3 = Util.Cream, Font = Enum.Font.GothamMedium, TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left, Parent = panel,
+	})
+	refs.gemsLbl = Util.label({
+		Position = UDim2.fromOffset(384, 300), Size = UDim2.fromOffset(376, 28), Text = "", TextSize = 20,
+		TextColor3 = Color3.fromRGB(130, 225, 255), TextXAlignment = Enum.TextXAlignment.Left, Parent = panel,
+	})
+	refs.openBtn = Util.button({
+		Position = UDim2.fromOffset(384, 338), Size = UDim2.fromOffset(376, 76), Text = "MỞ CRATE  —  " .. CRATE.Price .. " 💎",
+		TextSize = 27, Parent = panel,
+	}, "gold")
+	refs.openBtn.Activated:Connect(doOpen)
+	local close = Util.button({
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 12), Size = UDim2.fromOffset(40, 40), Text = "✖", TextSize = 18, Parent = panel,
+	}, "dark")
+	close.Activated:Connect(CratePanel.Close)
+	player:GetAttributeChangedSignal("Gems"):Connect(refreshGems)
+
+	-- màn hình lộ thưởng
+	refs.reveal = Util.new("Frame", {
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.2, BorderSizePixel = 0,
+		Visible = false, ZIndex = 30, Active = true, Parent = gui,
+	})
+	refs.revealContent = Util.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(760, 640),
+		BackgroundTransparency = 1, Parent = refs.reveal,
+	})
+	refs.revealScale = Util.new("UIScale", { Parent = refs.revealContent })
+	refs.rays = makeRays(refs.revealContent, 9, Color3.fromRGB(255, 215, 90))
+	Util.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(340, 340),
+		BackgroundColor3 = Color3.fromRGB(255, 225, 120), BackgroundTransparency = 0.7, BorderSizePixel = 0, Parent = refs.revealContent,
+	}, { Util.corner(170), Util.stroke(GOLD, 4) })
+	refs.rRarity = Util.label({
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.045), Size = UDim2.fromOffset(500, 36), Text = "",
+		TextSize = 28, TextColor3 = GOLD, Parent = refs.revealContent,
+	})
+	refs.rName = Util.label({
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.7), Size = UDim2.fromOffset(600, 60), Text = "",
+		TextSize = 50, Font = Enum.Font.GothamBlack, Parent = refs.revealContent,
+	})
+	refs.rNote = Util.label({
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.79), Size = UDim2.fromOffset(700, 34), Text = "",
+		TextSize = 24, Parent = refs.revealContent,
+	})
+	local ok = Util.button({
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.88), Size = UDim2.fromOffset(280, 56), Text = "TUYỆT VỜI!", TextSize = 24,
+		Parent = refs.revealContent,
+	}, "gold")
+	ok.Activated:Connect(function()
+		refs.reveal.Visible = false
+		if refs.revealVp then
+			refs.revealVp:Destroy()
+			refs.revealVp = nil
+			refs.revealModel = nil
+		end
+	end)
+	refs.flash = Util.new("Frame", {
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
+		ZIndex = 60, Active = false, Parent = gui,
+	})
+end
+
+return CratePanel
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX21">
+<Properties>
+<string name="Name">Placement</string>
+<ProtectedString name="Source"><![CDATA[-- Vietnam Tower Defense | Placement (client): xem trước & đặt unit, chọn unit để nâng cấp/bán
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("VTD")
+local Config = require(Shared:WaitForChild("Config"))
+local MapData = require(Shared:WaitForChild("MapData"))
+local Rigs = require(Shared:WaitForChild("Rigs"))
+
+local Placement = {}
+local player = Players.LocalPlayer
+local ctx
+local state = { active = false }
+local ghost, placeRing, selRing
+local selected
+local touchMode = false
+local unitsFolder
+
+local GREEN, REDC = Color3.fromRGB(80, 255, 120), Color3.fromRGB(255, 70, 70)
+
+local function groundPoint(vp)
+	local cam = workspace.CurrentCamera
+	local ray = cam:ViewportPointToRay(vp.X, vp.Y)
+	local dy = ray.Direction.Y
+	if math.abs(dy) < 1e-4 then
+		return nil
+	end
+	local t = -ray.Origin.Y / dy
+	if t < 0 or t > 2000 then
+		return nil
+	end
+	return ray.Origin + ray.Direction * t
+end
+
+local function othersList()
+	local list = {}
+	for _, m in ipairs(unitsFolder:GetChildren()) do
+		if m.PrimaryPart then
+			list[#list + 1] = m.PrimaryPart.Position
+		end
+	end
+	return list
+end
+
+local function refreshSelRing()
+	if selected and selected.Parent and selected.PrimaryPart then
+		local id = selected:GetAttribute("UnitId")
+		if Config.Units[id] then
+			local st = Config.GetStats(id, selected:GetAttribute("Level") or 1, selected:GetAttribute("Stars") or 0)
+			selRing.Set(selected.PrimaryPart.Position, st.Range, Color3.fromRGB(255, 215, 80))
+			return
+		end
+	end
+	selRing.Hide()
+end
+
+function Placement.Select(model)
+	selected = model
+	refreshSelRing()
+	if model then
+		model:GetAttributeChangedSignal("Level"):Connect(function()
+			if selected == model then
+				refreshSelRing()
+			end
+		end)
+		model.AncestryChanged:Connect(function(_, parent)
+			if not parent and selected == model then
+				Placement.Select(nil)
+			end
+		end)
+	end
+	if ctx.Hud then
+		ctx.Hud.ShowUnit(model)
+	end
+end
+
+function Placement.IsActive()
+	return state.active
+end
+
+function Placement.Cancel()
+	if not state.active then
+		return
+	end
+	state.active = false
+	if ghost then
+		ghost:Destroy()
+		ghost = nil
+	end
+	placeRing.Hide()
+	if ctx.Hud then
+		ctx.Hud.OnPlacement(false)
+	end
+end
+
+function Placement.Begin(id)
+	local def = Config.Units[id]
+	if not def then
+		return
+	end
+	if state.active then
+		Placement.Cancel()
+	end
+	Placement.Select(nil)
+	state.active = true
+	state.id = id
+	state.pointer = nil
+	state.pos = nil
+	state.valid = false
+	ghost = Rigs.Build(id)
+	for _, d in ipairs(ghost:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.CanQuery = false
+			d.Transparency = math.max(d.Transparency, 0.4)
+		end
+	end
+	local hl = Instance.new("Highlight")
+	hl.FillColor = GREEN
+	hl.FillTransparency = 0.55
+	hl.OutlineColor = Color3.new(1, 1, 1)
+	hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	hl.Adornee = ghost
+	hl.Parent = ghost
+	ghost.Parent = workspace
+	if ctx.Hud then
+		ctx.Hud.OnPlacement(true, id)
+	end
+end
+
+function Placement.Confirm()
+	if not state.active or not state.pos then
+		return
+	end
+	if not state.valid then
+		if ctx.Hud then
+			ctx.Hud.Toast("Không đặt được ở đây!", "bad")
+		end
+		return
+	end
+	local pos, id = state.pos, state.id
+	task.spawn(function()
+		local ok, msg = ctx.remotes.PlaceUnit:InvokeServer(id, pos)
+		if ok then
+			Placement.Cancel()
+		elseif ctx.Hud then
+			ctx.Hud.Toast(tostring(msg or "Không đặt được"), "bad")
+		end
+	end)
+end
+
+local function selectAt(vp)
+	local cam = workspace.CurrentCamera
+	local ray = cam:ViewportPointToRay(vp.X, vp.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { unitsFolder }
+	local res = workspace:Raycast(ray.Origin, ray.Direction * 800, params)
+	if res then
+		local m = res.Instance.Parent
+		if m and m.Parent == unitsFolder then
+			Placement.Select(m)
+			return
+		end
+	end
+	Placement.Select(nil)
+end
+
+local function step()
+	if not state.active or not ghost then
+		return
+	end
+	local cam = workspace.CurrentCamera
+	if not touchMode then
+		state.pointer = UIS:GetMouseLocation()
+	end
+	if not state.pointer then
+		local vs = cam.ViewportSize
+		state.pointer = Vector2.new(vs.X / 2, vs.Y / 2)
+	end
+	local gp = groundPoint(state.pointer)
+	if not gp then
+		return
+	end
+	local pos = Vector3.new(gp.X, 0, gp.Z)
+	local def = Config.Units[state.id]
+	local canPlace = MapData.CanPlace(pos, othersList())
+	state.valid = canPlace and (player:GetAttribute("Cash") or 0) >= def.Cost
+	state.pos = pos
+	local _, near = MapData.DistToPath(pos.X, pos.Z)
+	local target = Vector3.new(near.X, 0, near.Z)
+	if (target - pos).Magnitude > 0.1 then
+		ghost:PivotTo(CFrame.lookAt(pos, target))
+	else
+		ghost:PivotTo(CFrame.new(pos))
+	end
+	local color = state.valid and GREEN or REDC
+	local hl = ghost:FindFirstChildOfClass("Highlight")
+	if hl then
+		hl.FillColor = color
+	end
+	local st = Config.GetStats(state.id, 1, player:GetAttribute("Stars_" .. state.id) or 0)
+	placeRing.Set(pos, st.Range, color)
+end
+
+function Placement.Init(c)
+	ctx = c
+	unitsFolder = workspace:WaitForChild("Units")
+	placeRing = ctx.Fx.NewRing()
+	selRing = ctx.Fx.NewRing()
+
+	RunService.RenderStepped:Connect(step)
+
+	UIS.InputBegan:Connect(function(input, processed)
+		if processed then
+			return
+		end
+		local t = input.UserInputType
+		if t == Enum.UserInputType.Touch then
+			touchMode = true
+			local p = Vector2.new(input.Position.X, input.Position.Y)
+			if state.active then
+				state.pointer = p
+			else
+				selectAt(p)
+			end
+		elseif t == Enum.UserInputType.MouseButton1 then
+			touchMode = false
+			if state.active then
+				Placement.Confirm()
+			else
+				selectAt(UIS:GetMouseLocation())
+			end
+		elseif input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.X then
+			Placement.Cancel()
+		end
+	end)
+end
+
+return Placement
+]]></ProtectedString>
+</Properties>
+</Item>
+</Item>
+</Item>
+</Item>
+</roblox>
